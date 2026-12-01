@@ -46,7 +46,8 @@ CREATE TABLE `suborder` (
   `outno` varchar(20) DEFAULT NULL,
   `parent_runno` int(11) DEFAULT NULL,
   PRIMARY KEY (`Runno`,`Orderno`),
-  KEY `suborder_parent_runno_index` (`parent_runno`)
+  KEY `suborder_parent_runno_index` (`parent_runno`),
+  KEY `suborder_orderno_index` (`Orderno`)
 ) ENGINE=MyISAM DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci;
 
 -- ----------------------------
