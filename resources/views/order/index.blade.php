@@ -1253,7 +1253,7 @@
     // ────────────────────────────────────────────────────────
 
     // เปิดใบที่มีอยู่แล้ว — โหลดหัวใบ + รายการ + ข้อมูลราคา แล้วเติมลงฟอร์ม
-    function orderOpen(orderno){
+    function orderOpen(orderno, after){
         $.getJSON("{{ $page_url }}/form", {orderno: orderno}, function(res){
             if (!res.found){
                 // ไม่เจอ → อยู่โหมด idle ต่อ ให้ผู้ใช้พิมพ์เลขใหม่ได้เลย
@@ -1263,6 +1263,7 @@
             }
             fillOrderForm(res);              // fillOrderForm ตั้งโหมดเป็น edit ให้แล้ว
             $('#orderModal').modal('show');
+            if (typeof after === 'function') after();
         }).fail(function(){
             Swal.fire('โหลดข้อมูลไม่สำเร็จ', 'ลองใหม่อีกครั้ง', 'error');
         });
@@ -1398,6 +1399,7 @@
         $('#o_Company').val('');
         $('#o_DVpoint').html('<option value="">— ไม่ระบุ —</option>');
         $('#o_Orderno').removeData('existing');
+        loadedItemCodes = [];
         setFp('o_sendend', '');
         setFpDateTime('o_Mdate', null);   // ใบใหม่ = วันเวลาปัจจุบัน (ผู้ใช้แก้ได้)
         $('#o_match_warn').addClass('d-none');
@@ -1499,6 +1501,8 @@
         fillPriceBox(res.price);
 
         renderOrderItems(res.items || []);
+        // รหัสสินค้าที่มีอยู่ในใบตอนเปิด — ใบอนุมัติแล้วไม่บล็อกรหัสเหล่านี้ (ด่านกำหนดราคา 01/12/2569)
+        loadedItemCodes = $.map(res.items || [], function(it){ return (it.Itemno || '').trim(); });
         syncItypeRequired();        // ใบ W ที่ลูกค้ายังไม่มี itype → ขึ้นกรอบแดงให้เห็นตั้งแต่เปิดใบ
         setOrderFormMode('edit');   // เปิดใบเดิม → ปลดล็อกทุกช่อง (ยกเว้นเลขที่ใบสั่ง)
     }
@@ -1950,7 +1954,7 @@
 
     /* เตือนรหัสสินค้าที่ไม่มีในกำหนดราคา — 31/10/2569 ตามที่ผู้ใช้สั่ง
        จำผลไว้ที่ช่องของแต่ละแถว แล้ววาดรวมทุกแถว (แถวล่างที่ถูกต้องจะได้ไม่ลบคำเตือนของแถวบน)
-       เป็นแถบเตือน ไม่ใช่ Swal เพราะเช็คระหว่างพิมพ์ และไม่บล็อกการบันทึก */
+       เป็นแถบเตือน ไม่ใช่ Swal เพราะเช็คระหว่างพิมพ์ · ตอนกดบันทึก confirmMatchOver3Years() ถามยืนยันอีกชั้น (01/12/2569) */
     var ITEM_WARN_TEXT = {
         no_price: 'ยังไม่มีในกำหนดราคาของลูกค้ารายนี้',
         'new':    'เบอร์ใหม่ ยังไม่มีในกำหนดราคา',
@@ -2317,9 +2321,34 @@
 
     /* ถามยืนยันเมื่อมีรหัสสินค้าในใบที่สั่งครั้งล่าสุดเกิน 3 ปี — 15/10/2569 ตามที่ผู้ใช้สั่ง
        เช็คใหม่จาก server ทุกรหัส (ไม่อ่านจากแถบแดงบนฟอร์ม ซึ่งอาจยังโหลดไม่เสร็จตอนกดบันทึก)
-       ไม่พบประวัติ / เรียก item-lookup ไม่สำเร็จ = ถือว่าเกิน 3 ปีเหมือนกัน */
+       ไม่พบประวัติ / เรียก item-lookup ไม่สำเร็จ = ถือว่าเกิน 3 ปีเหมือนกัน
+       01/12/2569 ตามที่ผู้ใช้สั่ง: รวมคำเตือน "ไม่มีในกำหนดราคา / ไม่พบรหัส" (price_warn) ไว้ใน dialog เดียวกัน
+       และปุ่มหลักคือ "กลับไปแก้ไข" (ไม่บันทึก) — จะบันทึกต้องกด "บันทึกต่อ" เอง */
+    /* ผลการตรวจล่าสุดตอนกดบันทึก (รหัสสินค้า → ผล item-lookup) — 01/12/2569 ตามที่ผู้ใช้สั่ง "ให้แถบแดงยังแสดงอยู่"
+       ใช้วาดแถบแดงบนฟอร์มคืน ทั้งตอนกด "กลับไปแก้ไข" และหลังบันทึกเสร็จ (orderOpen → clearOrderForm ซ่อนแถบไป)
+       ตั้งเฉพาะแถบเตือน ไม่แตะชื่อสินค้า/หมายเหตุ/กล่องราคา */
+    var lastWarnResults = null;
+    var loadedItemCodes = [];
+
+    function applyWarnBars(results){
+        if (!results) return;
+        var match = null;
+        $('#orderItems [data-f="Itemno"]').each(function(){
+            var code = ($(this).val() || '').trim();
+            if (!code || !(code in results)) return;
+            var res = results[code];
+            this._itemWarn = res && ITEM_WARN_TEXT[res.price_warn]
+                ? 'เบอร์ ' + res.itemno + ' — ' + ITEM_WARN_TEXT[res.price_warn] : '';
+            if (!match && (!res || res.need_match)) match = res || {need_match: true, itemno: code};
+        });
+        renderItemWarn();
+        showMatchWarning(match);
+    }
+
     function confirmMatchOver3Years(items, proceed){
         var codes = [];
+        var results = {};
+        lastWarnResults = null;
         $.each(items, function(_, it){
             var c = (it.Itemno || '').trim();
             if (c && codes.indexOf(c) === -1) codes.push(c);
@@ -2328,6 +2357,9 @@
 
         var custno = ($('#o_Custno').val() || '').trim();
         var lines  = [];
+        var priceLines = [];
+        var blockLines = [];   // ไม่มีในกำหนดราคา และต้องบล็อก (ใบอนุมัติแล้ว = เฉพาะรหัสใหม่)
+        var approvedOrder = !$('#o_price_locked').hasClass('d-none');
         var calls  = $.map(codes, function(code){
             var d = $.Deferred();
             $.getJSON("{{ $page_url }}/item-lookup", {
@@ -2336,31 +2368,62 @@
                 mdate:   $('#o_Mdate').val() || ''
             })
                 .done(function(res){
+                    results[code] = res;
                     if (!res || res.need_match){
                         lines.push(code + ' — ' + (res && res.last_order_date
                             ? 'สั่งครั้งล่าสุด ' + fmtDate(res.last_order_date, true)
                             : 'ลูกค้ารายนี้ไม่เคยสั่งซื้อ'));
                     }
+                    if (res && ITEM_WARN_TEXT[res.price_warn]){
+                        priceLines.push(code + ' — ' + ITEM_WARN_TEXT[res.price_warn]);
+                        if (!approvedOrder || loadedItemCodes.indexOf(code) === -1) blockLines.push(code);
+                    }
                 })
-                .fail(function(){ lines.push(code + ' — ไม่พบประวัติการสั่งซื้อของลูกค้ารายนี้'); })
+                .fail(function(){
+                    results[code] = null;
+                    lines.push(code + ' — ไม่พบประวัติการสั่งซื้อของลูกค้ารายนี้');
+                })
                 .always(function(){ d.resolve(); });
             return d.promise();
         });
 
         $.when.apply($, calls).then(function(){
-            if (!lines.length){ proceed(); return; }
+            if (!lines.length && !priceLines.length){ proceed(); return; }
+
+            lastWarnResults = results;
+            applyWarnBars(results);   // แถบแดงบนฟอร์มตรงกับผลตรวจล่าสุดเสมอ
+
+            var html = '';
+            if (lines.length){
+                html += '<div class="text-start mb-2"><b class="text-danger">สีที่สั่งซื้อล่าสุดเกิน 3 ปี จะต้อง Match ใหม่</b><br>'
+                      + $.map(lines, escHtml).join('<br>') + '</div>';
+            }
+            if (priceLines.length){
+                html += '<div class="text-start mb-2"><b class="text-danger">ยังไม่มีในกำหนดราคา / ไม่พบรหัสในระบบ</b><br>'
+                      + $.map(priceLines, escHtml).join('<br>') + '</div>';
+            }
+            /* ไม่มีในกำหนดราคา = บันทึกไม่ได้เลย (01/12/2569 ตามที่ผู้ใช้สั่ง) — ไม่มีปุ่ม "บันทึกต่อ"
+               server ตรวจซ้ำใน OrderController::save() · ใบที่อนุมัติแล้ว บล็อกเฉพาะรหัสที่ไม่มีในใบตอนเปิด (เหมือน server) */
+            var hardBlock = blockLines.length > 0;
+
+            html += hardBlock
+                ? '<div class="mt-3 text-danger fw-bold">บันทึกไม่ได้ — กรุณาเพิ่มรหัสสินค้าที่เมนู "กำหนดราคา" ของลูกค้ารายนี้ หรือแก้รหัสสินค้าก่อน</div>'
+                : '<div class="mt-3">ยังไม่ได้บันทึก — กรุณากลับไปแก้ไขก่อน<br>'
+                  + '<small class="text-muted">ถ้าตรวจแล้วต้องการบันทึกจริง กด "บันทึกต่อ"</small></div>';
+
             Swal.fire({
-                icon:  'warning',
-                title: 'สีที่สั่งซื้อล่าสุดเกิน 3 ปี',
-                html:  'จะต้อง Match ใหม่<br>' + $.map(lines, escHtml).join('<br>')
-                     + '<br><br>จะดำเนินการบันทึกต่อไหม?',
-                showCancelButton:  true,
-                confirmButtonText: 'ดำเนินการต่อ',
-                cancelButtonText:  'ยกเลิก',
-                reverseButtons:    true,
+                icon:  hardBlock ? 'error' : 'warning',
+                title: hardBlock ? 'ยังไม่มีในกำหนดราคา — บันทึกไม่ได้' : 'มีรายการที่ต้องตรวจสอบก่อนบันทึก',
+                html:  html,
+                showConfirmButton: true,
+                showDenyButton:    !hardBlock,
+                confirmButtonText: 'กลับไปแก้ไข',
+                denyButtonText:    'บันทึกต่อ',
+                focusConfirm:      true,
+                allowOutsideClick: false,
                 target:     '#orderModal',
                 heightAuto: false
-            }).then(function(r){ if (r.isConfirmed) proceed(); });
+            }).then(function(r){ if (r.isDenied) proceed(); });
         });
     }
 
@@ -2410,7 +2473,7 @@
                 }
                 Swal.fire({icon: 'success', title: res.message, text: 'เลขที่ใบสั่ง ' + res.orderno});
                 // ใบใหม่ → เปลี่ยนเป็นโหมดแก้ไขของใบที่เพิ่งบันทึก แล้วโหลดค่าจริงกลับมา
-                orderOpen(res.orderno);
+                orderOpen(res.orderno, function(){ applyWarnBars(lastWarnResults); });
                 loadData(page);
             })
             .fail(function(xhr){

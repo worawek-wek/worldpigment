@@ -292,9 +292,11 @@ class OrderApprovalController extends Controller
             'fixed_price' => $uprice->PRICE ?? null,
             'rem1'        => $uprice->REM1 ?? null,
             'rem2'        => $uprice->REM2 ?? null,
-            'price1'      => $appv->price1 ?? null,
-            'price2'      => $appv->price2 ?? null,
-            'price3'      => $appv->price3 ?? null,
+            // ราคา 1/2/3 = สำเนาในใบขอราคาล่าสุด (appvreq) · คู่ที่ไม่เคยขอราคา = คำนวณสดจากระบบกำหนดราคา
+            // (01/12/2569 — เดิมว่าง ทั้งที่คำนวณได้ เช่น ลูกค้า 36017 + MB1B481EY)
+            'price1'      => $appv ? $appv->price1 : ($calc['prices']['price_1'] ?? null),
+            'price2'      => $appv ? $appv->price2 : ($calc['prices']['price_2'] ?? null),
+            'price3'      => $appv ? $appv->price3 : ($calc['prices']['price_3'] ?? null),
         ];
     }
 

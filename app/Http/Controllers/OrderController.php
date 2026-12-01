@@ -932,6 +932,41 @@ class OrderController extends Controller
 
            ⚠ ใบประเภท HM ไม่ต้องเช็คราคา (15/10/2569 ตามที่ผู้ใช้สั่ง)
              ประเภท = 2 ตัวหน้าเลขที่ใบ (insert ใช้ order_type ที่ส่งมา) */
+        /* ด่านกำหนดราคา — 01/12/2569 ตามที่ผู้ใช้สั่ง
+           รหัสสินค้าทุกรายการต้องมีราคาของลูกค้ารายนี้ใน "กำหนดราคา" (uprice: CustNo + ITEMNO)
+           ไม่มี = บันทึกไม่ได้ ต้องไปเพิ่มที่เมนูกำหนดราคาก่อน
+           ใบที่อนุมัติแล้ว: ตรวจเฉพาะรหัสที่ "ยังไม่มีในใบเดิม" (เพิ่ม/เปลี่ยนรหัสใหม่) — รหัสเดิมในใบเก่าไม่บล็อก
+           ไม่งั้นใบเก่าที่อนุมัติไปแล้วจะแก้ช่องอื่นไม่ได้ */
+        $codes = array_values(array_unique(array_map(fn ($r) => trim((string) $r['Itemno']), $items)));
+        if ($approved) {
+            $existing = DB::table('suborder')
+                ->where('Orderno', trim((string) $request->input('Orderno')))
+                ->pluck('Itemno')
+                ->map(fn ($c) => trim((string) $c))
+                ->all();
+            $codes = array_values(array_diff($codes, $existing));
+        }
+        if ($codes) {
+            $priced  = DB::table('uprice')
+                ->where('CustNo', $custno)
+                ->whereIn('ITEMNO', $codes)
+                ->distinct()
+                ->pluck('ITEMNO')
+                ->map(fn ($c) => trim((string) $c))
+                ->all();
+            $missing = array_values(array_diff($codes, $priced));
+            if ($missing) {
+                return response()->json([
+                    'status'        => false,
+                    'no_price'      => true,
+                    'missing_items' => $missing,
+                    'message'       => 'รหัสสินค้า ' . implode(', ', $missing)
+                        . ' ยังไม่มีในกำหนดราคาของลูกค้า ' . $custno
+                        . ' — กรุณาเพิ่มที่เมนู "กำหนดราคา" ก่อนบันทึกใบสั่งซื้อ',
+                ], 422);
+            }
+        }
+
         $typePrefix = strtoupper(substr(
             $mode === 'insert' ? $type : trim((string) $request->input('Orderno')),
             0,
