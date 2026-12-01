@@ -180,12 +180,32 @@ class ReportController extends Controller
                 ->groupBy('planning_id');
         }
 
+        // ── Complaint & NCR (01/12/2569 ตามที่ผู้ใช้สั่ง): Item No ที่ตรงกับรหัสสินค้าในตาราง nc (ProdNo) ──
+        //    ใช้แสดงข้อความ "อ่านข้อควรระวัง ในใบแดง" ใต้แถวงาน — นับทุกเรื่องร้องเรียน (ไม่กรองผล/ปีที่ร้องเรียน)
+        //    โหลดครั้งเดียวสำหรับทุก itemno ในรายงาน → map itemno(ตัวพิมพ์ใหญ่) => จำนวนเรื่อง
+        $itemnos = $rows->pluck('itemno')->map(fn ($v) => trim((string) $v))->filter()->unique()->values()->all();
+        $complaintCounts = [];
+        if (!empty($itemnos)) {
+            \Illuminate\Support\Facades\DB::table('nc')
+                ->selectRaw('TRIM(ProdNo) AS prod, COUNT(*) AS cnt')
+                ->whereIn(\Illuminate\Support\Facades\DB::raw('TRIM(ProdNo)'), $itemnos)
+                ->groupBy(\Illuminate\Support\Facades\DB::raw('TRIM(ProdNo)'))
+                ->get()
+                ->each(function ($r) use (&$complaintCounts) {
+                    $key = mb_strtoupper($r->prod);
+                    $complaintCounts[$key] = ($complaintCounts[$key] ?? 0) + (int) $r->cnt;
+                });
+        }
+
         // แนบ steps + คำนวณ job_key: "วัน" มาจาก inplan (tb_planning), "เวลา" มาจากขั้นตอนแรก
         // (tb_planning_prod_method.start_time) — ถ้าไม่มีขั้นตอน/ไม่มีเวลา ใช้ 00:00:00; ไม่มี inplan → null
         // (เดิมวันของ job_key อิง work_date ของขั้นตอน; เปลี่ยนมาใช้ inplan ให้ตรงกับ day_key — 15/08/2569)
-        $rows->each(function ($it) use ($stepsByPlanning) {
+        $rows->each(function ($it) use ($stepsByPlanning, $complaintCounts) {
             $steps = $stepsByPlanning->get($it->id, collect())->values();
             $it->steps = $steps;
+
+            // จำนวนเรื่อง Complaint ของ Item No นี้ (0 = ไม่มี → ไม่แสดงข้อความเตือน)
+            $it->complaint_count = $complaintCounts[mb_strtoupper(trim((string) $it->itemno))] ?? 0;
 
             $day = $it->inplan ? substr($it->inplan, 0, 10) : null; // วันของงาน = inplan
             if ($day) {
@@ -489,6 +509,17 @@ class ReportController extends Controller
                         $sheet->setCellValue("Q{$r}", $it->planning_remark ?: '');  // Remark = หมายเหตุวางแผน (tb_planning.planning_remark)
                         $groupSum += (float) ($it->quantity ?? 0);
                         $r++;
+
+                        // Item No ตรงกับรหัสสินค้าในระบบ Complaint & NCR (nc.ProdNo) → แถวเตือนใต้แถวงาน (01/12/2569 ตามที่ผู้ใช้สั่ง)
+                        if (!empty($it->complaint_count)) {
+                            $sheet->setCellValue("B{$r}", 'อ่านข้อควรระวัง ในใบแดง (Item No นี้มีประวัติ Complaint '.number_format($it->complaint_count).' เรื่อง)');
+                            $sheet->mergeCells("B{$r}:{$lastCol}{$r}");
+                            $sheet->getStyle("A{$r}:{$lastCol}{$r}")->getFill()
+                                ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
+                                ->getStartColor()->setRGB('FFF1F2');
+                            $sheet->getStyle("B{$r}")->getFont()->setBold(true)->getColor()->setRGB('DC2626');
+                            $r++;
+                        }
                     }
 
                     // แถวรวมต่อเครื่องจักร — คอลัมน์เลื่อนเพราะย้ายรอบการผลิตไปก่อน Remark (2026-09-14):

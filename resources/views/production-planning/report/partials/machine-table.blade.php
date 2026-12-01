@@ -66,6 +66,19 @@
                     {{-- น้ำหนักผลิต = น้ำหนัก TP (tb_planning.weight) — 09/11/2569 ตามที่ผู้ใช้สั่ง (เดิม quantity = น้ำหนัก PO) --}}
                     <td class="text-end">{{ $it->weight !== null ? number_format($it->weight, 2) : '-' }}</td>
                 </tr>
+                {{-- Item No ตรงกับรหัสสินค้าในระบบ Complaint & NCR (nc.ProdNo) → เตือนใต้แถวงาน (01/12/2569 ตามที่ผู้ใช้สั่ง) --}}
+                @if(!empty($it->complaint_count))
+                    <tr>
+                        <td></td>
+                        <td></td>
+                        <td colspan="7" style="background-color:#fff1f2;">
+                            <span class="fw-bold" style="color:#dc2626;">
+                                <i class="ti ti-alert-triangle me-1"></i>อ่านข้อควรระวัง ในใบแดง
+                            </span>
+                            <span class="small text-muted ms-1">(Item No นี้มีประวัติ Complaint {{ number_format($it->complaint_count) }} เรื่อง)</span>
+                        </td>
+                    </tr>
+                @endif
             </tbody>
         @endforeach
     @empty

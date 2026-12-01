@@ -20,6 +20,10 @@
         .step-row td { border-top: 0.4px solid #c7ccd1; border-bottom: 0.4px solid #c7ccd1; }
         .prod-row.grouped td { border-top: 0.4px solid #c7ccd1; }
         .sum-row td { font-weight: bold; }
+        /* แถวเตือน Complaint ใต้แถวงาน (01/12/2569) — ⚠ ต้องบังคับฟอนต์ dejavu ที่ตัว span เพราะ Garuda ไม่มี glyph นี้ */
+        .warn-row td { background-color: #fff1f2; color: #dc2626; border-top: 0.4px solid #c7ccd1; }
+        .warn-row .warn-note { color: #555; font-weight: normal; }
+        .warn-icon { font-family: dejavusanscondensed; }
         .text-center { text-align: center; }
         .text-end { text-align: right; }
     </style>
@@ -111,6 +115,16 @@
                         <td class="text-center">{{ $it->cycles ?: '-' }}</td> {{-- รอบการผลิต (tb_planning.cycles) — ย้ายมาก่อน Remark (2026-09-14) --}}
                         <td>{{ $it->planning_remark ?: '' }}</td> {{-- Remark = หมายเหตุวางแผน (tb_planning.planning_remark) --}}
                     </tr>
+                    {{-- Item No ตรงกับรหัสสินค้าในระบบ Complaint & NCR (nc.ProdNo) → เตือนใต้แถวงาน (01/12/2569 ตามที่ผู้ใช้สั่ง) --}}
+                    @if(!empty($it->complaint_count))
+                        <tr class="warn-row">
+                            <td></td>
+                            <td colspan="{{ $showProd ? 16 : 10 }}">
+                                <span class="warn-icon">⚠</span> <b>อ่านข้อควรระวัง ในใบแดง</b>
+                                <span class="warn-note">(Item No นี้มีประวัติ Complaint {{ number_format($it->complaint_count) }} เรื่อง)</span>
+                            </td>
+                        </tr>
+                    @endif
                 @endforeach
                 {{-- แถวรวม — เลื่อน colspan เพราะรอบการผลิตย้ายออกจากคอลัมน์ที่ 6 (2026-09-14):
                      "N รายการ" อยู่ใต้ PRODUCT NO (คอลัมน์ 6) · ผลรวมน้ำหนักอยู่ใต้ น้ำหนักออเดอร์ (คอลัมน์ 8) --}}
