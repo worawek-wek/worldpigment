@@ -52,11 +52,10 @@
                             <table id="dataTable" class="table table-striped table-hover">
                                 <thead class="table-light">
                                     <tr>
-                                        <th class="col-1">#</th>
+                                        <th class="col-2">จัดการ</th>
                                         <th class="col-2">ลำดับ</th>
                                         <th class="col-5">สถานะ QC</th>
                                         <th class="col-2">สถานะ</th>
-                                        <th class="col-2">จัดการ</th>
                                     </tr>
                                 </thead>
                             </table>
@@ -112,11 +111,11 @@
             // เปิดให้คลิกหัวคอลัมน์เพื่อ sort ได้ (Yajra จะ ORDER BY ตาม name ของคอลัมน์ให้อัตโนมัติ)
             columns: [
                 // # เป็นเลขลำดับที่นับหลัง query จึง sort ไม่ได้ (renumber ตามผลลัพธ์ที่เรียงแล้ว)
-                { 'className': "text-center", data: 'rownum', name: 'rownum', orderable: false },
+                // จัดการอยู่ซ้ายสุด + เอาคอลัมน์ลำดับ (#) ออก (03/12/2569 ตามที่ผู้ใช้สั่ง) — <th> ต้องเรียงตรงกัน
+                { 'className': "text-center", data: 'btnaction', name: 'btnaction', orderable: false, searchable: false },
                 { 'className': "text-center", data: 'sort', name: 'sort', orderable: true, searchable: false },
                 { 'className': "text-left", data: 'name', name: 'name', orderable: true },
                 { 'className': "text-center", data: 'status_switch', name: 'is_active', orderable: true, searchable: false },
-                { 'className': "text-center", data: 'btnaction', name: 'btnaction', orderable: false, searchable: false },
             ],
             // ลำดับเริ่มต้นให้เรียงตามคอลัมน์ sort ใน DB (controller เติม orderBy ให้เมื่อผู้ใช้ยังไม่คลิก sort)
             order: [],

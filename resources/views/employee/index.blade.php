@@ -64,7 +64,7 @@
                             <table id="dataTable" class="table table-striped table-hover">
                                 <thead class="table-light">
                                     <tr>
-                                        <th class="col-1">#</th>
+                                        <th class="col-2">จัดการ</th>
                                         <th class="col-1">รหัสพนักงาน</th>
                                         <th class="col-1">ชื่อ</th>
                                         <th class="col-1">นามสกุล</th>
@@ -74,7 +74,6 @@
                                         <th class="col-1">Role</th>
                                         <th class="col-1">ผู้ใช้</th>
                                         <th class="col-1">สถานะ</th>
-                                        <th class="col-2">จัดการ</th>
                                     </tr>
                                 </thead>
                             </table>
@@ -132,7 +131,9 @@
             // ใช้ชื่อคอลัมน์แบบ qualify (emp.* / roles.*) เพราะคิวรีมี join ตาราง roles
             columns: [
                 // # เป็นเลขลำดับที่นับหลัง query จึง sort ไม่ได้ (จะ renumber ตามผลลัพธ์ที่เรียงแล้ว)
-                { 'className': "text-center", data: 'rownum', name: 'rownum', orderable: false },
+                // จัดการอยู่ซ้ายสุด + เอาคอลัมน์ลำดับ (#) ออก (03/12/2569 ตามที่ผู้ใช้สั่ง) — <th> ต้องเรียงตรงกัน
+                // (รหัสพนักงานยังเป็น index 1 → order [[1,'asc']] เดิมใช้ได้)
+                { 'className': "text-center", data: 'btnedit', name: 'btnedit', orderable: false, searchable: false },
                 { 'className': "text-center", data: 'empno', name: 'emp.empno', orderable: true },
                 { 'className': "text-center", data: 'empname', name: 'emp.empname', orderable: true },
                 { 'className': "text-center", data: 'empsur', name: 'emp.empsur', orderable: true },
@@ -144,7 +145,6 @@
                 { 'className': "text-center", data: 'role_name', name: 'roles.name', orderable: true, searchable: false },
                 { 'className': "text-center", data: 'user', name: 'emp.user', orderable: true },
                 { 'className': "text-center", data: 'status_badge', name: 'emp.is_active', orderable: true, searchable: false },
-                { 'className': "text-center", data: 'btnedit', name: 'btnedit', orderable: false, searchable: false },
             ],
             // เริ่มต้นเรียงตามรหัสพนักงาน (empno) เหมือนลำดับเดิมที่เคย hard-code ใน controller
             order: [

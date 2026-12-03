@@ -98,19 +98,19 @@
                             <table id="dataTable" class="table table-striped table-hover nowrap" style="width:100%">
                                 <thead class="table-light">
                                     <tr>
-                                        <th>#</th>
-                                        <th>เลขที่ใบเบิก Red Bill (งาน)</th>
-                                        <th>Item No. (งาน)</th>
+                                        {{-- ลำดับคอลัมน์ใหม่ 03/12/2569 ตามที่ผู้ใช้สั่ง: ตัด # ออก · จัดการ ซ้ายสุด · ต้องตรงกับ columns ของ DataTables --}}
+                                        <th>จัดการ</th>
+                                        <th style="white-space: normal; min-width: 90px;">เลขที่ใบเบิก<br>Red Bill (งาน)</th>
+                                        <th>Semi No.</th>
+                                        <th>เพื่อผลิตสินค้า</th>
+                                        <th>จำนวนที่ใช้</th>
+                                        <th>จำนวนที่ขอผลิต</th>
                                         <th>แผนกที่ผลิต</th>
                                         <th>วันที่ขอ</th>
                                         <th>วันที่สั่ง</th>
                                         <th>วันที่ต้องการรับ</th>
                                         <th>แผนกที่ใช้</th>
-                                        <th>Item No.</th>
-                                        <th>น้ำหนักที่จะใช้</th>
-                                        <th>น้ำหนักที่ผลิต</th>
                                         <th>สถานะ</th>
-                                        <th>จัดการ</th>
                                     </tr>
                                 </thead>
                             </table>
@@ -184,27 +184,26 @@
             },
             // เปิดให้คลิกหัวคอลัมน์เพื่อ sort ได้ (Yajra จะ ORDER BY ตาม name ของคอลัมน์ให้อัตโนมัติ)
             columns: [
-                // # ใช้ DT_RowIndex (จาก addIndexColumn) เรียงตามลำดับที่แสดงจริง จึง sort เองไม่ได้
-                { className: "text-center", data: 'DT_RowIndex', name: 'DT_RowIndex', orderable: false, searchable: false },
+                // ลำดับใหม่ 03/12/2569 (ตัดคอลัมน์ # ออก) — ต้องตรงกับ <th> ด้านบน
+                { className: "text-center", data: 'action',       name: 'action',       orderable: false, searchable: false },
                 // เลขที่ใบเบิก Red Bill ของงานผลิต (tb_planning) ที่ผูกกับ Semi — มาจาก relation จึง sort/search ที่ SQL ไม่ได้
                 { className: "text-center", data: 'job_red_bill', name: 'job_red_bill', orderable: false, searchable: false },
-                // รหัสสินค้า Item No. ของงานผลิตเดียวกัน — มาจาก relation เช่นกัน จึง sort ไม่ได้
+                // Semi No. = tb_semi_pigment.itemno (รหัสของตัว Semi เอง)
+                { className: "text-left",   data: 'itemno',       name: 'itemno',       orderable: true },
+                // เพื่อผลิตสินค้า = Item No. ของงานผลิต (tb_planning.itemno) — มาจาก relation จึง sort ไม่ได้
                 { className: "text-left",   data: 'job_itemno',   name: 'job_itemno',   orderable: false, searchable: false },
+                { className: "text-center", data: 'weight_request',    name: 'weight_request',    orderable: true, render: fmt2 },
+                { className: "text-center", data: 'weight_production', name: 'weight_production', orderable: true, render: fmt2 },
                 { className: "text-center", data: 'company',      name: 'company',      orderable: true },
                 { className: "text-center", data: 'created_at',   name: 'created_at',   orderable: true },
                 { className: "text-center", data: 'order_date',   name: 'order_date',   orderable: true },
                 { className: "text-center", data: 'want_date',    name: 'want_date',    orderable: true },
                 { className: "text-center", data: 'custno',       name: 'custno',       orderable: true },
-                { className: "text-left",   data: 'itemno',         name: 'itemno',         orderable: true },
-                { className: "text-center", data: 'weight_request',    name: 'weight_request',    orderable: true, render: fmt2 },
-                { className: "text-center", data: 'weight_production', name: 'weight_production', orderable: true, render: fmt2 },
                 // sort สถานะตามคอลัมน์จริง status (แม้จะแสดงเป็น badge)
                 { className: "text-center", data: 'status_badge',      name: 'status',      orderable: true, searchable: false },
-                { className: "text-center", data: 'action',       name: 'action',       orderable: false, searchable: false },
             ],
-            // เริ่มต้นเรียงตามวันที่ขอ (created_at) ใหม่→เก่า ให้ใกล้เคียงลำดับเดิม (id desc)
-            // (index 4 หลังเพิ่มคอลัมน์ Item No. (งาน) — 07/10/2569)
-            order: [[4, 'desc']]
+            // เริ่มต้นเรียงตามวันที่ขอ (created_at) ใหม่→เก่า — ⚠ อ้างด้วย index คอลัมน์ (= 7 หลังจัดลำดับใหม่ 03/12/2569)
+            order: [[7, 'desc']]
         });
     });
 

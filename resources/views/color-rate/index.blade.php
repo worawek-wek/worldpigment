@@ -77,13 +77,12 @@
                             <table id="dataTable" class="table table-striped wp-zebra table-hover">
                                 <thead class="table-light">
                                     <tr>
-                                        <th class="col-1">#</th>
+                                        <th class="col-2">จัดการ</th>
                                         <th class="col-3">รหัสสินค้า</th>
                                         <th class="col-2">กลุ่ม A</th>
                                         <th class="col-2">กลุ่ม B</th>
                                         <th class="col-2">กลุ่ม C</th>
                                         <th class="col-2">วันที่ปรับราคา</th>
-                                        <th class="col-2">จัดการ</th>
                                     </tr>
                                 </thead>
                             </table>
@@ -162,13 +161,13 @@
             },
             columns: [
                 // # นับหลัง query จึง sort ไม่ได้
-                { 'className': "text-center", data: 'rownum',  name: 'rownum',  orderable: false },
+                // จัดการอยู่ซ้ายสุด + เอาคอลัมน์ลำดับ (#) ออก (03/12/2569 ตามที่ผู้ใช้สั่ง) — <th> ต้องเรียงตรงกัน
+                { 'className': "text-center", data: 'btnaction', name: 'btnaction', orderable: false, searchable: false },
                 { 'className': "text-left",   data: 'colorno', name: 'colorno', orderable: true },
                 { 'className': "text-end",    data: 'rate_A',  name: 'rate_A',  orderable: true, searchable: false },
                 { 'className': "text-end",    data: 'rate_B',  name: 'rate_B',  orderable: true, searchable: false },
                 { 'className': "text-end",    data: 'rate_C',  name: 'rate_C',  orderable: true, searchable: false },
                 { 'className': "text-center", data: 'RDate',   name: 'RDate',   orderable: true, searchable: false },
-                { 'className': "text-center", data: 'btnaction', name: 'btnaction', orderable: false, searchable: false },
             ],
             // ลำดับเริ่มต้นเติมที่ controller เมื่อผู้ใช้ยังไม่คลิก sort
             order: [],

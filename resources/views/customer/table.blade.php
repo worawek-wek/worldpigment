@@ -17,7 +17,8 @@
 
         <thead class="table-light">
             <tr class="align-middle">
-                <th class="align-middle text-center" style="width: 50px;">ลำดับ</th>
+                {{-- จัดการอยู่ซ้ายสุด + เอาคอลัมน์ลำดับออก (03/12/2569 ตามที่ผู้ใช้สั่ง) --}}
+                <th class="align-middle text-center" style="width: 110px;">จัดการ</th>
                 <th class="align-middle th-sort{{ $sortActive('code') }}" data-sort="code" style="width: 90px;">
                     รหัส {!! $sortIcon('code') !!}
                 </th>
@@ -42,7 +43,6 @@
                     เครดิต {!! $sortIcon('term') !!}
                 </th>
                 <th class="align-middle text-center" style="width: 80px;">ผู้ติดต่อ</th>
-                <th class="align-middle text-center" style="width: 110px;">จัดการ</th>
             </tr>
         </thead>
 
@@ -56,7 +56,24 @@
                         ->implode(' ');
                 @endphp
                 <tr>
-                    <td class="text-center text-muted">{{ $list_data->firstItem() + $key }}</td>
+                    {{-- จัดการอยู่ซ้ายสุด + เอาคอลัมน์ลำดับออก (03/12/2569 ตามที่ผู้ใช้สั่ง) --}}
+                    <td class="text-center">
+                        <button class="btn btn-sm btn-icon btn-label-primary" title="แก้ไขข้อมูลลูกค้า"
+                            onclick="customerOpen('{{ $row->code }}')">
+                            <i class="ti ti-edit"></i>
+                        </button>
+                        <button class="btn btn-sm btn-icon btn-label-danger" title="ขอเปลี่ยนแปลง ข้อมูล Black List / เปลี่ยนแปลงเครดิต"
+                            onclick="customerStatusOpen('{{ $row->code }}')">
+                            <i class="ti ti-ban"></i>
+                        </button>
+                        {{-- ซ่อนปุ่มลบลูกค้าไว้ (08/10/2569 ตามที่ผู้ใช้สั่ง) — เปิดคืน: เปลี่ยน @if(false) เป็น @if(true) --}}
+                        @if(false)
+                        <button class="btn btn-sm btn-icon btn-label-danger" title="ลบลูกค้า"
+                            onclick="customerDelete('{{ $row->code }}', '{{ addslashes($row->name) }}')">
+                            <i class="ti ti-trash"></i>
+                        </button>
+                        @endif
+                    </td>
 
                     <td class="{{ $sortActive('code') }}">
                         <strong class="text-primary">{{ $row->code }}</strong>
@@ -127,28 +144,10 @@
                             <span class="text-muted">-</span>
                         @endif
                     </td>
-
-                    <td class="text-center">
-                        <button class="btn btn-sm btn-icon btn-label-primary" title="แก้ไขข้อมูลลูกค้า"
-                            onclick="customerOpen('{{ $row->code }}')">
-                            <i class="ti ti-edit"></i>
-                        </button>
-                        <button class="btn btn-sm btn-icon btn-label-danger" title="ขอเปลี่ยนแปลง ข้อมูล Black List / เปลี่ยนแปลงเครดิต"
-                            onclick="customerStatusOpen('{{ $row->code }}')">
-                            <i class="ti ti-ban"></i>
-                        </button>
-                        {{-- ซ่อนปุ่มลบลูกค้าไว้ (08/10/2569 ตามที่ผู้ใช้สั่ง) — เปิดคืน: เปลี่ยน @if(false) เป็น @if(true) --}}
-                        @if(false)
-                        <button class="btn btn-sm btn-icon btn-label-danger" title="ลบลูกค้า"
-                            onclick="customerDelete('{{ $row->code }}', '{{ addslashes($row->name) }}')">
-                            <i class="ti ti-trash"></i>
-                        </button>
-                        @endif
-                    </td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="10" class="text-center py-5 text-muted">
+                    <td colspan="9" class="text-center py-5 text-muted">
                         <i class="ti ti-database-off fs-2 d-block mb-2 opacity-50"></i>
                         ไม่พบข้อมูลที่ตรงกับเงื่อนไข
                     </td>

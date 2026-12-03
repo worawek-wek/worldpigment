@@ -182,7 +182,7 @@
                             <table id="dataTable" class="table table-striped table-hover nowrap" style="width:100%">
                                 <thead class="table-light">
                                     <tr>
-                                        <th class="col-1">#</th>
+                                        <th class="col-1">Manage</th>
                                         {{-- <th class="col-2">Planning Code</th> --}}
                                         <th class="col-1">Orderno</th>
                                         <th class="col-1">เลขที่ใบเบิก</th>
@@ -200,7 +200,6 @@
                                         <th class="col-1">ส่งคืนเม็ด Resin</th>
                                         <th class="col-1">เลขที่ใบส่ง</th>
                                         <th class="col-1">สถานะ</th>
-                                        <th class="col-1">Manage</th>
                                     </tr>
                                 </thead>
                             </table>
@@ -423,7 +422,8 @@
             // ใช้ชื่อคอลัมน์แบบ qualify (tb_planning.* / tb_planning_header.*) เพราะคิวรี join 2 ตาราง
             columns: [
                 // # ใช้ DT_RowIndex (จาก addIndexColumn) เรียงตามลำดับที่แสดงจริง จึง sort เองไม่ได้
-                { 'className': "text-center", data: 'DT_RowIndex', name: 'DT_RowIndex', orderable: false, searchable: false },
+                // ปุ่มจัดการอยู่ซ้ายสุด + เอาคอลัมน์ลำดับ (#) ออก (03/12/2569 ตามที่ผู้ใช้สั่ง) — <th> ต้องเรียงตรงกัน
+                { 'className': "text-center", data: 'btnedit', name: 'btnedit', orderable: false, searchable: false },
                 // { 'className': "text-left", data: 'planning_code', name: 'planning_code', orderable: false },
                 { 'className': "text-center", data: 'orderno', name: 'tb_planning_header.orderno', orderable: true },
                 { 'className': "text-center", data: 'red_bill_code', name: 'tb_planning.red_bill_code', orderable: true, searchable: false },
@@ -445,7 +445,6 @@
                 { 'className': "text-center", data: 'delivery_no', name: 'tb_planning.delivery_no', orderable: true, searchable: false },
                 // สถานะภายในรวมจาก planning หลายแถว (คำนวณฝั่ง PHP) → sort ที่ SQL ไม่ได้
                 { 'className': "text-center", data: 'inner_status', name: 'tb_planning.planning_status', orderable: true, searchable: false },
-                { 'className': "text-center", data: 'btnedit', name: 'btnedit', orderable: false, searchable: false },
             ],
             // order: [] = ไม่ส่ง order เริ่มต้น → controller ใช้ default (id ล่าสุด / packing เมื่อกรอง) ให้เอง
             order: [],

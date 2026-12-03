@@ -3,7 +3,8 @@
 
         <thead class="pr-thead-dark">
             <tr class="align-middle">
-                <th class="align-middle text-center" style="width: 50px;">ลำดับ</th>
+                {{-- จัดการอยู่ซ้ายสุด + เอาคอลัมน์ลำดับออก (03/12/2569 ตามที่ผู้ใช้สั่ง) --}}
+                <th class="align-middle text-center" style="width: 90px;">จัดการ</th>
                 <th class="align-middle">
                     ลูกค้า
                     <br>
@@ -17,7 +18,6 @@
                 <th class="align-middle text-center" style="width: 120px;">วันที่เริ่มราคาใหม่</th>
                 <th class="align-middle text-end" style="width: 120px;">ราคา</th>
                 <th class="align-middle">เงื่อนไข / หมายเหตุ</th>
-                <th class="align-middle text-center" style="width: 90px;">จัดการ</th>
             </tr>
         </thead>
 
@@ -25,8 +25,21 @@
 
             @forelse ($list_data as $key => $row)
                 <tr>
-                    <td class="text-center text-muted">
-                        {{ $list_data->firstItem() + $key }}
+                    {{-- จัดการอยู่ซ้ายสุด + เอาคอลัมน์ลำดับออก (03/12/2569 ตามที่ผู้ใช้สั่ง) --}}
+                    <td class="text-center">
+                        <div class="d-inline-flex gap-1">
+                            {{-- ดูอย่างเดียว (15/10/2569) --}}
+                            <button class="btn btn-sm btn-icon btn-label-info"
+                                title="ดูราคา"
+                                onclick="showSaleinfoView('{{ $row->id }}')">
+                                <i class="ti ti-eye"></i>
+                            </button>
+                            <button class="btn btn-sm btn-icon btn-theme-saleinfo"
+                                title="แก้ไขราคา"
+                                onclick="viewSaleinfo('{{ $row->id }}')">
+                                <i class="ti ti-edit"></i>
+                            </button>
+                        </div>
                     </td>
 
                     <td>
@@ -56,26 +69,10 @@
                         @endif
                         <small class="text-muted">{{ $row->REM1 ?: '—' }}</small>
                     </td>
-
-                    <td class="text-center">
-                        <div class="d-inline-flex gap-1">
-                            {{-- ดูอย่างเดียว (15/10/2569) --}}
-                            <button class="btn btn-sm btn-icon btn-label-info"
-                                title="ดูราคา"
-                                onclick="showSaleinfoView('{{ $row->id }}')">
-                                <i class="ti ti-eye"></i>
-                            </button>
-                            <button class="btn btn-sm btn-icon btn-theme-saleinfo"
-                                title="แก้ไขราคา"
-                                onclick="viewSaleinfo('{{ $row->id }}')">
-                                <i class="ti ti-edit"></i>
-                            </button>
-                        </div>
-                    </td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="7" class="text-center py-5 text-muted">
+                    <td colspan="6" class="text-center py-5 text-muted">
                         <i class="ti ti-database-off fs-2 d-block mb-2 opacity-50"></i>
                         ไม่พบข้อมูลที่ตรงกับเงื่อนไข
                     </td>

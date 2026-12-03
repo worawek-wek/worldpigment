@@ -103,7 +103,7 @@
                             <table id="dataTable" class="table table-striped table-hover">
                                 <thead class="table-light">
                                     <tr>
-                                        <th class="col-1">#</th>
+                                        <th class="col-1">Manage</th>
                                         <th class="col-1">Orderno</th>
                                         <th class="col-1">Company</th>
                                         <th class="col-1 col-inplan">Inplan</th>
@@ -113,7 +113,6 @@
                                         <th class="col-2">Item No</th>
                                         <th class="col-2">สถานะ</th>
                                         <th class="col-1">รายการ</th>
-                                        <th class="col-1">Manage</th>
                                     </tr>
                                 </thead>
                             </table>
@@ -176,7 +175,9 @@
                 }
             },
             columns: [
-                { 'className': "text-center", data: 'DT_RowIndex', name: 'DT_RowIndex', orderable: false, searchable: false },
+                // ปุ่มจัดการอยู่ซ้ายสุด (03/12/2569 ตามที่ผู้ใช้สั่ง) — <th> ต้องเรียงตรงกัน
+                { 'className': "text-center", data: 'btnedit', name: 'btnedit', orderable: false, searchable: false },
+                // คอลัมน์ลำดับ (#, DT_RowIndex) เอาออกแล้ว (03/12/2569 ตามที่ผู้ใช้สั่ง)
                 { 'className': "text-center", data: 'orderno', name: 'orderno' },
                 { 'className': "text-center", data: 'company', name: 'company' },
                 { 'className': "text-center col-inplan", data: 'inplan', name: 'inplan', searchable: false },
@@ -186,10 +187,9 @@
                 { 'className': "text-left", data: 'itemno_list', name: 'itemno_list', searchable: false },
                 { 'className': "text-left", data: 'status_list', name: 'status_list', searchable: false },
                 { 'className': "text-center", data: 'item_count', name: 'item_count', searchable: false },
-                { 'className': "text-center", data: 'btnedit', name: 'btnedit', orderable: false, searchable: false },
             ],
             order: [
-                [3, 'desc']  // ค่าเริ่มต้น: เรียงตาม Inplan ล่าสุด → เก่าสุด
+                [3, 'desc']  // Inplan (Manage ซ้ายสุด + ไม่มีคอลัมน์ #) ค่าเริ่มต้น: เรียงตาม Inplan ล่าสุด → เก่าสุด
             ],
             initComplete: function(settings, json) {
                 console.log('DataTable loaded');

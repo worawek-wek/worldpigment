@@ -64,7 +64,7 @@
                         <table class="table table-bordered table-hover table-striped wp-zebra nc-table" id="dataTable">
                             <thead class="table-light">
                                 <tr>
-                                    <th class="text-center">#</th>
+                                    <th class="text-center">จัดการ</th>
                                     <th class="text-center">วันที่ออก NCR</th>
                                     <th class="text-center">เลขที่ใบร้องเรียน</th>
                                     <th>ลูกค้า</th>
@@ -77,7 +77,6 @@
                                     <th>สาเหตุ</th>
                                     <th>วิธีแก้ไข</th>
                                     <th>วิธีป้องกัน</th>
-                                    <th class="text-center">จัดการ</th>
                                 </tr>
                             </thead>
                         </table>
@@ -160,7 +159,8 @@
                 }
             },
             columns: [
-                { className: 'text-center', data: 'DT_RowIndex', name: 'DT_RowIndex', orderable: false, searchable: false },
+                // จัดการอยู่ซ้ายสุด + เอาคอลัมน์ลำดับ (#) ออก (03/12/2569 ตามที่ผู้ใช้สั่ง) — <th> ต้องเรียงตรงกัน
+                { className: 'text-center', data: 'btnaction', name: 'btnaction', orderable: false, searchable: false },
                 { className: 'text-center text-nowrap', data: 'NCRDate', name: 'nc.NCRDate' },
                 { className: 'text-center text-nowrap', data: 'ComplainNO', name: 'nc.ComplainNO' },
                 { data: 'customer', name: 'customer' },
@@ -173,7 +173,6 @@
                 { data: 'Cause', name: 'nc.Cause', orderable: false },
                 { data: 'Correct', name: 'nc.Correct', orderable: false },
                 { data: 'Protect', name: 'nc.Protect', orderable: false },
-                { className: 'text-center', data: 'btnaction', name: 'btnaction', orderable: false, searchable: false },
             ],
             order: [[1, 'desc']],
         });

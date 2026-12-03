@@ -45,7 +45,7 @@
                             <table id="dataTable" class="table table-striped table-hover">
                                 <thead class="table-light">
                                     <tr>
-                                        <th class="col-1">#</th>
+                                        <th class="col-1">จัดการ</th>
                                         <th>รหัสสินค้า</th>
                                         <th>เรซิน</th>
                                         <th>Temp</th>
@@ -53,7 +53,6 @@
                                         <th>Packaging</th>
                                         <th>Batch</th>
                                         <th>Sampling</th>
-                                        <th class="col-1">จัดการ</th>
                                     </tr>
                                 </thead>
                             </table>
@@ -126,7 +125,8 @@
                 }
             },
             columns: [
-                { 'className': "text-center", data: 'rownum', name: 'rownum', orderable: false },
+                // จัดการอยู่ซ้ายสุด + เอาคอลัมน์ลำดับ (#) ออก (03/12/2569 ตามที่ผู้ใช้สั่ง) — <th> ต้องเรียงตรงกัน
+                { 'className': "text-center", data: 'btnaction', name: 'btnaction', orderable: false, searchable: false },
                 { 'className': "text-left", data: 'product_code', name: 'product_code', orderable: false },
                 { 'className': "text-left", data: 'resin', name: 'resin', orderable: false },
                 { 'className': "text-left", data: 'temp_name', name: 'temp_name', orderable: false },
@@ -134,11 +134,9 @@
                 { 'className': "text-left", data: 'pack', name: 'pack', orderable: false },
                 { 'className': "text-left", data: 'batch', name: 'batch', orderable: false },
                 { 'className': "text-left", data: 'sampling', name: 'sampling', orderable: false },
-                { 'className': "text-center", data: 'btnaction', name: 'btnaction', orderable: false, searchable: false },
             ],
-            order: [
-                [0, 'asc']
-            ],
+            // ไม่ส่ง order — controller เรียง id ล่าสุดเอง (เดิม [0,'asc'] ชี้คอลัมน์ # ที่ sort ไม่ได้อยู่แล้ว)
+            order: [],
         });
     });
 

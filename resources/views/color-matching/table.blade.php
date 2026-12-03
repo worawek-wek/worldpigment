@@ -19,7 +19,8 @@
 
         <thead class="cm-thead-dark">
             <tr class="align-middle">
-                <th class="align-middle text-center" style="width: 50px;">ลำดับ</th>
+                {{-- จัดการอยู่ซ้ายสุด + เอาคอลัมน์ลำดับออก (03/12/2569 ตามที่ผู้ใช้สั่ง) --}}
+                <th class="align-middle text-center" width="160">จัดการ</th>
                 <th class="align-middle th-sort{{ $sortActive('DsendT') }}" data-sort="DsendT">
                     เอกสาร / เลขที่ {!! $sortIcon('DsendT') !!}
                     <br>
@@ -32,7 +33,6 @@
                 <th class="align-middle th-sort{{ $sortActive('lotno') }}" data-sort="lotno">Lot No. {!! $sortIcon('lotno') !!}</th>
                 <th class="align-middle text-center th-sort{{ $sortActive('status') }}" data-sort="status">สถานะ {!! $sortIcon('status') !!}</th>
                 <th class="align-middle text-center" style="width: 80px;">ใบส่ง ต.ย.<br><small class="text-body-secondary fw-normal">(ใบ)</small></th>
-                <th class="align-middle text-center" width="160">จัดการ</th>
             </tr>
         </thead>
 
@@ -66,8 +66,46 @@
                 @endphp
 
                 <tr class="{{ $isSD ? 'tr-sd' : 'tr-cm' }}">
-                    <td class="text-center text-muted">
-                        {{ $list_data->firstItem() + $key }}
+                    {{-- จัดการอยู่ซ้ายสุด + เอาคอลัมน์ลำดับออก (03/12/2569 ตามที่ผู้ใช้สั่ง) --}}
+                    <td class="text-center td-action">
+                        <div class="d-inline-flex gap-1">
+                            {{-- ดูรายละเอียด (อ่านอย่างเดียว) — แสดงคนละหน้าตาตามชนิดเอกสาร --}}
+                            <button class="btn btn-sm btn-icon {{ $isSD ? 'btn-theme-sd' : 'btn-theme-cm' }}"
+                                title="ดูรายละเอียด"
+                                onclick="viewDetail('{{ $row->id }}')">
+                                <i class="ti ti-eye"></i>
+                            </button>
+
+                            @if ($isSD)
+                                <button class="btn btn-sm btn-icon btn-theme-sd"
+                                    title="แก้ไขใบส่ง ต.ย."
+                                    onclick="viewSampleDelivery('{{ $row->id }}')">
+                                    <i class="ti ti-edit"></i>
+                                </button>
+
+                                {{-- บันทึกผลการทดสอบตัวอย่างสี (10/08/2569) --}}
+                                <button class="btn btn-sm btn-icon btn-theme-result"
+                                    title="ผลการทดสอบตัวอย่างสี"
+                                    onclick="viewTestResult('{{ $row->id }}')">
+                                    <i class="ti ti-clipboard-check"></i>
+                                </button>
+                            @else
+                                <button class="btn btn-sm btn-icon btn-theme-cm"
+                                    title="แก้ไขใบนำส่งเทียบสี"
+                                    onclick="view('{{ $row->id }}')">
+                                    <i class="ti ti-edit"></i>
+                                </button>
+                            @endif
+
+                            {{-- คัดลอกเป็นใบใหม่ (27/10/2569 — แบบเดียวกับใบเสนอราคา) --}}
+                            <button class="btn btn-sm btn-icon btn-label-secondary"
+                                title="คัดลอกเป็นใบใหม่"
+                                onclick="{{ $isSD ? 'copySampleDelivery' : 'copyColorMatching' }}('{{ $row->id }}')">
+                                <i class="ti ti-copy"></i>
+                            </button>
+
+                            {{-- ปุ่มลบย้ายไปอยู่ใน form แก้ไข (modal-cm / modal-sd) แล้ว --}}
+                        </div>
                     </td>
 
                     <td class="{{ trim($sortActive('DsendT')) }}">
@@ -140,51 +178,10 @@
                             <span class="fs-5 fw-bold {{ $row->sd_count > 0 ? 'text-primary' : 'text-muted' }}">{{ number_format($row->sd_count) }}</span>
                         @endunless
                     </td>
-
-                    <td class="text-center td-action">
-                        <div class="d-inline-flex gap-1">
-                            {{-- ดูรายละเอียด (อ่านอย่างเดียว) — แสดงคนละหน้าตาตามชนิดเอกสาร --}}
-                            <button class="btn btn-sm btn-icon {{ $isSD ? 'btn-theme-sd' : 'btn-theme-cm' }}"
-                                title="ดูรายละเอียด"
-                                onclick="viewDetail('{{ $row->id }}')">
-                                <i class="ti ti-eye"></i>
-                            </button>
-
-                            @if ($isSD)
-                                <button class="btn btn-sm btn-icon btn-theme-sd"
-                                    title="แก้ไขใบส่ง ต.ย."
-                                    onclick="viewSampleDelivery('{{ $row->id }}')">
-                                    <i class="ti ti-edit"></i>
-                                </button>
-
-                                {{-- บันทึกผลการทดสอบตัวอย่างสี (10/08/2569) --}}
-                                <button class="btn btn-sm btn-icon btn-theme-result"
-                                    title="ผลการทดสอบตัวอย่างสี"
-                                    onclick="viewTestResult('{{ $row->id }}')">
-                                    <i class="ti ti-clipboard-check"></i>
-                                </button>
-                            @else
-                                <button class="btn btn-sm btn-icon btn-theme-cm"
-                                    title="แก้ไขใบนำส่งเทียบสี"
-                                    onclick="view('{{ $row->id }}')">
-                                    <i class="ti ti-edit"></i>
-                                </button>
-                            @endif
-
-                            {{-- คัดลอกเป็นใบใหม่ (27/10/2569 — แบบเดียวกับใบเสนอราคา) --}}
-                            <button class="btn btn-sm btn-icon btn-label-secondary"
-                                title="คัดลอกเป็นใบใหม่"
-                                onclick="{{ $isSD ? 'copySampleDelivery' : 'copyColorMatching' }}('{{ $row->id }}')">
-                                <i class="ti ti-copy"></i>
-                            </button>
-
-                            {{-- ปุ่มลบย้ายไปอยู่ใน form แก้ไข (modal-cm / modal-sd) แล้ว --}}
-                        </div>
-                    </td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="10"class="text-center py-5 text-muted">
+                    <td colspan="9" class="text-center py-5 text-muted">
                         <i class="ti ti-database-off fs-2 d-block mb-2 opacity-50"></i>
                         ไม่พบข้อมูลที่ตรงกับเงื่อนไข
                     </td>

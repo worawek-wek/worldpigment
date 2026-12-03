@@ -64,12 +64,11 @@
                             <table id="dataTable" class="table table-striped table-hover">
                                 <thead class="table-light">
                                     <tr>
-                                        <th class="col-1">#</th>
+                                        <th class="col-2">จัดการ</th>
                                         <th class="col-2">แผนก</th>
                                         <th class="col-2">เครื่องจักร (MBX)</th>
                                         <th class="col-3">Speed RPM</th>
                                         <th class="col-2">ประเภท/กลุ่ม</th>
-                                        <th class="col-2">จัดการ</th>
                                     </tr>
                                 </thead>
                             </table>
@@ -126,12 +125,13 @@
             // เปิดให้คลิกหัวคอลัมน์เพื่อ sort ได้ (Yajra จะ ORDER BY ตาม name ของคอลัมน์ให้อัตโนมัติ)
             columns: [
                 // # เป็นเลขลำดับที่นับหลัง query จึง sort ไม่ได้ (จะ renumber ตามผลลัพธ์ที่เรียงแล้ว)
-                { 'className': "text-center", data: 'rownum', name: 'rownum', orderable: false },
+                // จัดการอยู่ซ้ายสุด + เอาคอลัมน์ลำดับ (#) ออก (03/12/2569 ตามที่ผู้ใช้สั่ง) — <th> ต้องเรียงตรงกัน
+                // (แผนก/MBX ยังเป็น index 1/2 → order เดิมใช้ได้)
+                { 'className': "text-center", data: 'btnedit', name: 'btnedit', orderable: false, searchable: false },
                 { 'className': "text-center", data: 'dept', name: 'dept', orderable: true },
                 { 'className': "text-center", data: 'MBX', name: 'MBX', orderable: true },
                 { 'className': "text-center", data: 'speed_rpm', name: 'speed_rpm', orderable: true, searchable: false },
                 { 'className': "text-center", data: 'group', name: 'group', orderable: true, searchable: false },
-                { 'className': "text-center", data: 'btnedit', name: 'btnedit', orderable: false, searchable: false },
             ],
             // เริ่มต้นเรียงตามแผนก แล้วตามด้วยเครื่องจักร (เหมือนลำดับเดิมที่เคย hard-code ใน controller)
             order: [

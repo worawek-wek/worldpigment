@@ -135,8 +135,9 @@ class ComplaintController extends Controller
             ->editColumn('Protect', fn ($r) => $text($r->Protect))
             ->addColumn('btnaction', fn ($r) => '<div class="d-flex justify-content-center gap-1">
                     <button type="button" class="btn btn-sm btn-icon btn-warning btn_edit" data-id="'.$r->id.'" title="แก้ไข"><i class="ti ti-pencil ti-sm"></i></button>
-                    <button type="button" class="btn btn-sm btn-icon btn-danger btn_delete" data-id="'.$r->id.'" title="ลบ"><i class="ti ti-trash ti-sm"></i></button>
                 </div>')
+            // ปุ่มลบเอาออกจากตาราง (03/12/2569 ตามที่ผู้ใช้สั่ง) — JS .btn_delete + route complaint.delete ยังอยู่
+            // <button type="button" class="btn btn-sm btn-icon btn-danger btn_delete" data-id="ID" title="ลบ"><i class="ti ti-trash ti-sm"></i></button>
             ->orderColumn('customer', 'nc.custname $1')
             ->orderColumn('degree_label', 'nc.degree $1')
             ->rawColumns(['customer', 'Subject', 'degree_label', 'NCRNo', 'CauseType', 'Cause', 'Correct', 'Protect', 'btnaction'])
@@ -378,6 +379,9 @@ class ComplaintController extends Controller
 
     public function destroy(Request $request)
     {
+        // ปิดการลบ (03/12/2569 ตามที่ผู้ใช้สั่ง) — ยิง POST ตรงก็ลบไม่ได้ · โค้ดลบเดิมด้านล่างคงไว้ (ไม่ถูกเรียก)
+        return response()->json(['status' => 403, 'message' => 'ไม่อนุญาตให้ลบรายการ Complaint & NCR'], 403);
+
         $nc = Nc::find($request->id);
         if (!$nc) {
             return response()->json(['status' => 404, 'message' => 'ไม่พบรายการที่ต้องการลบ']);
@@ -406,7 +410,7 @@ class ComplaintController extends Controller
     {
         $type = array_key_exists($request->type, self::EXPORT_TYPES) ? $request->type : 'date';
 
-        // ไม่กรองวันที่ = ทุกแถว (~2,400) ใช้หน่วยความจำ > 128M ตอนเขียน xlsx (ทดสอบ 26/11/2569)
+        // ไม่กรองวันที่ = ทุกแถว (~2,400) ใช้หน่วยความจำ > 128M ตอนเขียนไฟล์ Excel (ทดสอบ 26/11/2569)
         ini_set('memory_limit', '512M');
 
         $complainOrder = "(nc.ComplainNO REGEXP '^[0-9]+$') DESC, CAST(nc.ComplainNO AS UNSIGNED), nc.ComplainNO";
@@ -507,12 +511,12 @@ class ComplaintController extends Controller
         }
         $sheet->freezePane('A5');
 
-        $fileName = 'complaint-ncr-'.$type.'-'.now()->format('Ymd-His').'.xlsx';
+        $fileName = 'complaint-ncr-'.$type.'-'.now()->format('Ymd-His').'.xls';
 
         return response()->streamDownload(function () use ($spreadsheet) {
-            (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet))->save('php://output');
+            (new \PhpOffice\PhpSpreadsheet\Writer\Xls($spreadsheet))->save('php://output');
         }, $fileName, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Type' => 'application/vnd.ms-excel',
         ]);
     }
 

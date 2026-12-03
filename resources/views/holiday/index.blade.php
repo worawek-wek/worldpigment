@@ -96,14 +96,13 @@
                                     <table id="dataTable" class="table table-striped table-hover">
                                         <thead class="table-light">
                                             <tr>
-                                                <th class="col-1">#</th>
+                                                <th class="col-1">จัดการ</th>
                                                 <th class="col-2">วันที่</th>
                                                 <th class="col-1">วัน</th>
                                                 <th class="col-3">ชื่อวันหยุด</th>
                                                 <th class="col-2">ประเภท</th>
                                                 <th class="col-2">หมายเหตุ</th>
                                                 <th class="col-1">สถานะ</th>
-                                                <th class="col-1">จัดการ</th>
                                             </tr>
                                         </thead>
                                     </table>
@@ -188,7 +187,9 @@
             // เปิดให้คลิกหัวคอลัมน์เพื่อ sort (Yajra ORDER BY ตาม name ของคอลัมน์ให้เอง)
             columns: [
                 // # นับหลัง query จึง sort ไม่ได้ (renumber ตามผลลัพธ์ที่เรียงแล้ว)
-                { 'className': "text-center", data: 'rownum', name: 'rownum', orderable: false },
+                // จัดการอยู่ซ้ายสุด + เอาคอลัมน์ลำดับ (#) ออก (03/12/2569 ตามที่ผู้ใช้สั่ง) — <th> ต้องเรียงตรงกัน
+                // (วันที่ยังเป็น index 1 → order [[1,'asc']] เดิมใช้ได้)
+                { 'className': "text-center", data: 'btnaction', name: 'btnaction', orderable: false, searchable: false },
                 { 'className': "text-center", data: 'date_label', name: 'holiday_date', orderable: true },
                 // ชื่อวันคำนวณจากวันที่ → sort ด้วยคอลัมน์วันที่จริง
                 { 'className': "text-center", data: 'weekday', name: 'holiday_date', orderable: false, searchable: false },
@@ -196,7 +197,6 @@
                 { 'className': "text-center", data: 'type_label', name: 'type', orderable: true, searchable: false },
                 { 'className': "text-start", data: 'remark_label', name: 'remark', orderable: true },
                 { 'className': "text-center", data: 'status_switch', name: 'is_active', orderable: true, searchable: false },
-                { 'className': "text-center", data: 'btnaction', name: 'btnaction', orderable: false, searchable: false },
             ],
             // เริ่มต้นเรียงตามวันที่ เก่า → ใหม่
             order: [

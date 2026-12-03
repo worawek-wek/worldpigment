@@ -83,12 +83,12 @@
                 </div> --}}
                 <button id="btn-login" class="btn btn-main w-100">Sign in</button>
             </div>
-                <p class="text-center">
+                {{-- <p class="text-center">
                   <span>ไม่มีบัญชี</span>
                   <a href="register">
                     <span>สมัครสมาชิก</span>
                   </a>
-                </p>
+                </p> --}}
           </div>
         </div>
         <!-- /Login -->

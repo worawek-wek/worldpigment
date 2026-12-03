@@ -82,7 +82,7 @@
                             <table id="dataTable" class="table table-striped table-hover nowrap" style="width:100%">
                                 <thead class="table-light">
                                     <tr>
-                                        <th>#</th>
+                                        <th>จัดการ</th>
                                         <th>Order No.</th>
                                         <th>วันที่ขอ</th>
                                         <th>วันที่สั่ง</th>
@@ -92,7 +92,6 @@
                                         <th>น้ำหนักที่จะใช้</th>
                                         <th>น้ำหนักที่ผลิต</th>
                                         <th>สถานะ</th>
-                                        <th>จัดการ</th>
                                     </tr>
                                 </thead>
                             </table>
@@ -165,7 +164,8 @@
             // เปิดให้คลิกหัวคอลัมน์เพื่อ sort ได้ (Yajra จะ ORDER BY ตาม name ของคอลัมน์ให้อัตโนมัติ)
             columns: [
                 // # ใช้ DT_RowIndex (จาก addIndexColumn) เรียงตามลำดับที่แสดงจริง จึง sort เองไม่ได้
-                { className: "text-center", data: 'DT_RowIndex',       name: 'DT_RowIndex',       orderable: false, searchable: false },
+                // จัดการอยู่ซ้ายสุด + เอาคอลัมน์ลำดับ (#) ออก (03/12/2569 ตามที่ผู้ใช้สั่ง) — <th> ต้องเรียงตรงกัน
+                { className: "text-center", data: 'action',            name: 'action',            orderable: false, searchable: false },
                 { className: "text-center", data: 'orderno',           name: 'orderno',           orderable: true },
                 { className: "text-center", data: 'created_at',        name: 'created_at',        orderable: true },
                 { className: "text-center", data: 'order_date',        name: 'order_date',        orderable: true },
@@ -176,7 +176,6 @@
                 { className: "text-center", data: 'weight_production', name: 'weight_production', orderable: true, render: fmt2 },
                 // sort สถานะตามคอลัมน์จริง status (แม้จะแสดงเป็น badge)
                 { className: "text-center", data: 'status_badge',      name: 'status',            orderable: true, searchable: false },
-                { className: "text-center", data: 'action',            name: 'action',            orderable: false, searchable: false },
             ],
             // เริ่มต้นเรียงตามวันที่ขอ (created_at) ใหม่→เก่า ให้ใกล้เคียงลำดับเดิม (id desc)
             order: [[2, 'desc']]

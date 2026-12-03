@@ -68,7 +68,7 @@
                             <table id="dataTable" class="table table-striped table-hover">
                                 <thead class="table-light">
                                     <tr>
-                                        <th class="col-1">#</th>
+                                        <th class="col-2">Manage</th>
                                         <th class="col-1">Orderno</th>
                                         <th class="col-2">Mdate</th>
                                         <th class="col-1">Company</th>
@@ -78,7 +78,6 @@
                                         <th class="col-1">Stock</th>
                                         <th class="col-1">Production</th>
                                         <th class="col-2">แผนการผลิต</th>
-                                        <th class="col-2">Manage</th>
                                     </tr>
                                 </thead>
                             </table>
@@ -148,8 +147,9 @@
             },
             // เปิดให้คลิกหัวคอลัมน์เพื่อ sort ได้ (Yajra จะ ORDER BY ตาม name ของคอลัมน์ให้อัตโนมัติ)
             columns: [
-                // # ใช้ DT_RowIndex (จาก addIndexColumn) เรียงตามลำดับที่แสดงจริง จึง sort เองไม่ได้
-                { 'className': "text-center", data: 'DT_RowIndex', name: 'DT_RowIndex', orderable: false, searchable: false },
+                // ปุ่มจัดการอยู่ซ้ายสุด (03/12/2569 ตามที่ผู้ใช้สั่ง) — <th> ต้องเรียงตรงกัน
+                { 'className': "text-center", data: 'btnedit', name: 'btnedit', orderable: false, searchable: false },
+                // คอลัมน์ลำดับ (#, DT_RowIndex) เอาออกแล้ว (03/12/2569 ตามที่ผู้ใช้สั่ง)
                 { 'className': "text-center", data: 'Orderno', name: 'Orderno', orderable: true },
                 { 'className': "text-center", data: 'Mdate', name: 'Mdate', orderable: true },
                 { 'className': "text-center", data: 'Company', name: 'Company', orderable: true },
@@ -162,11 +162,10 @@
                 { 'className': "text-end", data: 'production_total', name: 'production_total', orderable: true, searchable: false },
                 // sort สถานะแผนตาม alias has_plan (EXISTS ว่ามีการสร้างแผน ORDER แล้วหรือยัง)
                 { 'className': "text-center", data: 'plan_badge', name: 'has_plan', orderable: true, searchable: false },
-                { 'className': "text-center", data: 'btnedit', name: 'btnedit', orderable: false, searchable: false },
             ],
             // เริ่มต้นเรียงตามวันที่ (Mdate) จากใหม่ไปเก่า เหมือนลำดับเดิมที่เคย hard-code ใน controller
             order: [
-                [2, 'desc']
+                [2, 'desc'] // Mdate (Manage ซ้ายสุด + ไม่มีคอลัมน์ #)
             ],
             rowCallback: function(row, data, index) {
 

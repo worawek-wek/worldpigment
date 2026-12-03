@@ -17,7 +17,8 @@
 
         <thead class="table-light">
             <tr class="align-middle">
-                <th class="align-middle text-center" style="width: 50px;">ลำดับ</th>
+                {{-- จัดการอยู่ซ้ายสุด + เอาคอลัมน์ลำดับออก (03/12/2569 ตามที่ผู้ใช้สั่ง) --}}
+                <th class="align-middle text-center" width="110">จัดการ</th>
                 <th class="align-middle th-sort{{ $sortActive('Orderno') }}" data-sort="Orderno">
                     เลขที่ใบสั่ง {!! $sortIcon('Orderno') !!}
                     <br>
@@ -38,7 +39,6 @@
                 {{-- สถานะการอนุมัติ (19/09/2569) — คิดที่ SQL เป็น alias `appv_status`
                      ไม่ได้ทำ sort เพราะยังไม่มีใน whitelist ของ datatable() --}}
                 <th class="align-middle text-center" style="width: 110px;">สถานะ</th>
-                <th class="align-middle text-center" width="110">จัดการ</th>
             </tr>
         </thead>
 
@@ -49,7 +49,18 @@
                     $type = strtoupper(substr((string) $row->Orderno, 0, 2));
                 @endphp
                 <tr>
-                    <td class="text-center text-muted">{{ $list_data->firstItem() + $key }}</td>
+                    {{-- จัดการอยู่ซ้ายสุด + เอาคอลัมน์ลำดับออก (03/12/2569 ตามที่ผู้ใช้สั่ง) --}}
+                    <td class="text-center">
+                        <button class="btn btn-sm btn-icon btn-label-primary" title="เปิดฟอร์มบันทึกใบสั่งซื้อ"
+                            onclick="orderOpen('{{ $row->Orderno }}')">
+                            <i class="ti ti-edit"></i>
+                        </button>
+                        {{-- การเปลี่ยนแปลงคำสั่งซื้อ (20/10/2569) --}}
+                        <button class="btn btn-sm btn-icon btn-label-warning" title="เปลี่ยนแปลงคำสั่งซื้อ (เลื่อน / แยกส่ง / น้ำหนัก)"
+                            onclick="orderChangeOpen('{{ $row->Orderno }}')">
+                            <i class="ti ti-calendar-time"></i>
+                        </button>
+                    </td>
 
                     <td class="{{ $sortActive('Orderno') }}">
                         <span class="badge bg-label-primary mb-1">{{ $type }}</span>
@@ -117,22 +128,10 @@
                             <span class="text-muted">-</span>
                         @endif
                     </td>
-
-                    <td class="text-center">
-                        <button class="btn btn-sm btn-icon btn-label-primary" title="เปิดฟอร์มบันทึกใบสั่งซื้อ"
-                            onclick="orderOpen('{{ $row->Orderno }}')">
-                            <i class="ti ti-edit"></i>
-                        </button>
-                        {{-- การเปลี่ยนแปลงคำสั่งซื้อ (20/10/2569) --}}
-                        <button class="btn btn-sm btn-icon btn-label-warning" title="เปลี่ยนแปลงคำสั่งซื้อ (เลื่อน / แยกส่ง / น้ำหนัก)"
-                            onclick="orderChangeOpen('{{ $row->Orderno }}')">
-                            <i class="ti ti-calendar-time"></i>
-                        </button>
-                    </td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="10" class="text-center py-5 text-muted">
+                    <td colspan="9" class="text-center py-5 text-muted">
                         <i class="ti ti-database-off fs-2 d-block mb-2 opacity-50"></i>
                         ไม่พบข้อมูลที่ตรงกับเงื่อนไข
                     </td>
