@@ -39,6 +39,11 @@
                                 <i class="ti ti-x"></i>
                             </button>
                         </div>
+                        {{-- ค้นแบบตรงตัว (ไม่ใช่ LIKE) — ProductPriceService::findPdPrice() · 04/12/2569 --}}
+                        <div class="form-text text-nowrap">
+                            <i class="ti ti-info-circle"></i>
+                            ต้องพิมพ์รหัสให้ครบและตรงตัว (ไม่ค้นจากบางส่วน)
+                        </div>
                     </div>
                 </div>
 

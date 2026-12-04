@@ -23,8 +23,26 @@ class OrderController extends Controller
             ->orderBy('name', 'asc')
             ->get(['id', 'name']);
 
+        // ตัวเลือกช่องค้นหา Sale (04/12/2569) — รหัส Sale (morder.supno) ที่มีจริง + ชื่อจาก emp.supno (ถ้าจับคู่ได้)
+        $sale_names = DB::table('emp')
+            ->whereRaw("TRIM(COALESCE(supno, '')) <> ''")
+            ->get(['supno', 'empname', 'empsur'])
+            ->mapWithKeys(fn ($e) => [trim((string) $e->supno) => trim($e->empname.' '.$e->empsur)]);
+
+        $sale_options = DB::table('morder')
+            ->whereRaw("TRIM(COALESCE(supno, '')) <> ''")
+            ->distinct()
+            ->pluck('supno')
+            ->map(fn ($v) => trim((string) $v))
+            ->merge($sale_names->keys())
+            ->unique()
+            ->sort(SORT_NATURAL)
+            ->values()
+            ->map(fn ($code) => ['code' => $code, 'name' => $sale_names[$code] ?? '']);
+
         return view('production-planning.order.index', [
             'departments' => $departments,
+            'sale_options' => $sale_options,
         ]);
     }
 
@@ -80,6 +98,7 @@ class OrderController extends Controller
     {
         $search = request('search');
         $company = request('company');
+        $sale = trim((string) request('sale'));
         $planStatus = request('plan_status');
         // วันที่สั่ง (Mdate) จาก flatpickr รูปแบบ Y-m-d — รูปแบบผิด = ไม่กรอง (26/10/2569)
         $mdate = request('mdate');
@@ -143,6 +162,28 @@ class OrderController extends Controller
                         // ค้นรหัสสินค้า (Item No.) ใน suborder ของออเดอร์ (26/10/2569)
                         ->orWhereHas('suborders', function ($sq) use ($search) {
                             $sq->where('Itemno', 'LIKE', '%'.$search.'%');
+                        });
+                });
+            })
+            // ค้นหา Sale (04/12/2569): รหัส Sale (morder.supno) หรือชื่อพนักงานขาย (emp ที่ supno ตรงกัน)
+            ->when($sale !== '', function ($query) use ($sale) {
+                // พิมพ์เป็นตัวเลขล้วน = รหัส Sale ตรงตัว (กัน "1" ไปเจอ 10/11/13)
+                if (ctype_digit($sale)) {
+                    $query->whereRaw('TRIM(morder.supno) = ?', [$sale]);
+                    return;
+                }
+                $like = '%'.$sale.'%';
+                $query->where(function ($q) use ($like) {
+                    $q->where('morder.supno', 'LIKE', $like)
+                        ->orWhereExists(function ($e) use ($like) {
+                            $e->select(DB::raw(1))
+                                ->from('emp')
+                                ->whereRaw('TRIM(emp.supno) = TRIM(morder.supno)')
+                                ->where(function ($n) use ($like) {
+                                    $n->where('emp.empname', 'LIKE', $like)
+                                        ->orWhere('emp.empsur', 'LIKE', $like)
+                                        ->orWhereRaw("CONCAT(emp.empname, ' ', emp.empsur) LIKE ?", [$like]);
+                                });
                         });
                 });
             })

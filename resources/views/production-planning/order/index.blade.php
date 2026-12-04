@@ -37,6 +37,16 @@
                                 placeholder="ค้นหาเลขที่ใบสั่งซื้อ, รหัสลูกค้า, ขื่อลูกค้า, Item No.">
                             </div>
                             <div class="col-md-2">
+                                {{-- ค้นหา Sale: รหัส (morder.supno) หรือชื่อพนักงานขาย — 04/12/2569 --}}
+                                <input id="searchSale" data-fl-label="Sale" type="text" class="form-control"
+                                    list="saleOptions" autocomplete="off" placeholder="รหัส / ชื่อ Sale">
+                                <datalist id="saleOptions">
+                                    @foreach($sale_options as $s)
+                                        <option value="{{ $s['code'] }}">{{ $s['name'] }}</option>
+                                    @endforeach
+                                </datalist>
+                            </div>
+                            <div class="col-md-2">
                                 <select id="searchCompany" class="form-select" data-fl-label="แผนก">
                                     <option value="">ทุกแผนก</option>
                                     @foreach($departments as $department)
@@ -138,6 +148,7 @@
                 data: function(d) {
                     d.search = $('#searchInput').val();
                     d.company = $('#searchCompany').val();
+                    d.sale = $('#searchSale').val();
                     d.plan_status = $('#searchPlanStatus').val();
                     d.mdate = $('#searchMdate').val();
                 },
@@ -184,12 +195,20 @@
             reset: function () {
                 $('#searchInput').val('');
                 $('#searchCompany').val('');
+                $('#searchSale').val('');
                 $('#searchPlanStatus').val('');
                 var mdate = document.getElementById('searchMdate');
                 if (mdate && mdate._flatpickr) mdate._flatpickr.clear(false); else $('#searchMdate').val('');
                 oTable.draw();
             }
         });
+    });
+
+    // ช่อง Sale: พิมพ์แล้วหน่วง 400ms ก่อนค้นหา (เลือกจาก datalist ก็ยิง input เหมือนกัน)
+    var saleTimer = null;
+    $(document).on('input', '#searchSale', function(){
+        clearTimeout(saleTimer);
+        saleTimer = setTimeout(function(){ oTable.draw(); }, 400);
     });
 
     $(document).on('keyup', '#searchInput', function(e){

@@ -151,7 +151,8 @@
                                                 <div class="col-6 small fw-semibold" id="saleinfo_last_lot">—</div>
                                                 <div class="col-6 small">วันที่ส่งมอบล่าสุด</div>
                                                 <div class="col-6 small fw-semibold" id="saleinfo_last_dv">—</div>
-                                                <div class="col-6 offset-6 small fw-semibold text-danger" id="saleinfo_last_note"></div>
+                                                {{-- เต็มความกว้างกล่อง — ข้อความ "ไม่พบประวัติการสั่งซื้อ (ข้อมูลตั้งแต่ …)" ยาว (04/12/2569) --}}
+                                                <div class="col-12 small fw-semibold text-danger" id="saleinfo_last_note"></div>
                                             </div>
                                         </div>
                                     </div>

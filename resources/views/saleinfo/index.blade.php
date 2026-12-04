@@ -983,6 +983,11 @@
         $('#saleinfo_valid_to').text('—').removeClass('text-danger');
     }
 
+    // ข้อความเมื่อไม่พบใบสั่งซื้อของคู่ ลูกค้า+สินค้า (ใช้ทั้งฟอร์มและหน้า View) — 04/12/2569
+    function lastOrderNotFoundText(res) {
+        return 'ไม่พบประวัติการสั่งซื้อ' + (res && res.data_since ? ' (ข้อมูลตั้งแต่ ' + res.data_since + ')' : '');
+    }
+
     function loadSaleinfoLastOrder() {
         const custno = ($('#form_saleinfo [name="CustNo"]').val() || '').trim();
         const itemno = saleinfoCalcCode();
@@ -996,9 +1001,9 @@
                 $('#saleinfo_valid_to')
                     .text(res.valid_to ? res.valid_to + (res.valid_to_expired ? ' (หมดอายุแล้ว)' : '') : '—')
                     .toggleClass('text-danger', !!res.valid_to_expired);
-                // ไม่พบประวัติการสั่ง = ถือว่าเกิน 3 ปี เหมือนกัน (15/10/2569 ตามที่ผู้ใช้สั่ง)
+                // ไม่พบประวัติการสั่ง ≠ เกิน 3 ปี (04/12/2569 ตามที่ผู้ใช้สั่ง — เดิม 15/10/2569 ขึ้น "เกิน 3 ปี")
                 if (!res.found) {
-                    $('#saleinfo_last_note').text('เกิน 3 ปี');
+                    $('#saleinfo_last_note').text(lastOrderNotFoundText(res));
                     return;
                 }
                 $('#saleinfo_last_lot').text(res.lot || '—');
@@ -1156,11 +1161,11 @@
                     });
                 }
 
-                // สั่งซื้อล่าสุด (กติกาเดียวกับฟอร์ม: ไม่พบ = เกิน 3 ปี)
+                // สั่งซื้อล่าสุด (กติกาเดียวกับฟอร์ม: ไม่พบ = "ไม่พบประวัติการสั่งซื้อ" — 04/12/2569)
                 if (custno && code) {
                     $.getJSON("{{ $page_url }}/last-order", { custno: custno, itemno: code }).done(function (o) {
                         if (!o.found) {
-                            $('#sv_last_note').text('เกิน 3 ปี');
+                            $('#sv_last_note').text(lastOrderNotFoundText(o));
                             return;
                         }
                         svText('#sv_last_lot', o.lot);

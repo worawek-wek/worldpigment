@@ -409,7 +409,14 @@ class SaleinfoController extends Controller
         ];
 
         if (!$base()->exists()) {
-            return response()->json(['found' => false] + $validToOut);
+            // ไม่พบ ≠ เกิน 3 ปี — ระบบมีใบสั่งซื้อย้อนหลังได้แค่ตั้งแต่ใบแรกใน morder (04/12/2569)
+            // จอแสดง "ไม่พบประวัติการสั่งซื้อ (ข้อมูลตั้งแต่ mm/yyyy)"
+            $since = DB::table('morder')->min('Mdate');
+
+            return response()->json([
+                'found'      => false,
+                'data_since' => $since ? Carbon::parse($since)->format('m/Y') : null,
+            ] + $validToOut);
         }
 
         // ใบล่าสุดมักยังไม่ได้ออก Lot → เอา Lot ของใบล่าสุด "ที่มี Lot แล้ว"
