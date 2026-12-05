@@ -42,7 +42,7 @@
                             </div>
                             <div class="col-md-1">
                                 <select id="searchOffspec" class="form-select" title="Off Spec">
-                                    <option value="">Off Spec</option>
+                                    <option value="">Off Spec: ทั้งหมด</option>
                                     <option value="1">ใช่</option>
                                     <option value="0">ไม่ใช่</option>
                                 </select>
