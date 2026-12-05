@@ -1,6 +1,7 @@
 {{-- ฟอร์ม Complaint & NCR — ผังตามฟอร์ม Access "NC : ฟอร์ม" (ผู้ใช้สั่ง 26/11/2569 "แก้ไขฟอร์มใหม่ทั้งหมด อ้างอิงจากรูปนี้")
      ช่องที่กากบาทในรูป ไม่อยู่บนฟอร์ม: แผนกที่เกิด NC (Dept) · ข้อกำหนด ISO ที่ผิด (shall) · ผู้แก้ไข (CorrBY) · ผู้ป้องกัน (ProtBy)
-     ส่วนย่อยล่าง (treat) มีแค่ 4 ช่องตามรูป: เงิน claim · เลขที่ใบแก้ไข (TreatNo) · ค่าวัตถุดิบ (TreatRaw) · น.น.แก้ไข (TreatKG)
+     ส่วนย่อยล่าง (treat): เลขที่ใบแก้ไข · รายละเอียดแก้ไข · น้ำหนักแก้ไข · ค่าวัตถุดิบ · ค่า process · ค่า QC · ค่า packing · ค่า อื่นๆ (เคลม)
+     (06/12/2569 — ป้ายตาม comment ในตาราง treat · เดิมมีแค่ claim / TreatNo / TreatRaw / TreatKG)
      ช่องอื่นที่ไม่อยู่ในรูป store() ไม่แตะ — ข้อมูลเดิมยังอยู่ --}}
 @php
     $v   = fn ($col) => $nc ? $nc->{$col} : null;
@@ -111,7 +112,7 @@
             <input type="text" class="form-control" name="Protect" maxlength="200" value="{{ $v('Protect') }}">
         </div>
         <div class="col-12">
-            <label class="form-label">ความเห็น ผู้บริหาร</label>
+            <label class="form-label">การติดตามผล + ความเห็น ผู้บริหาร</label>
             <textarea class="form-control nc-mgr" name="MGRcomment" rows="3" maxlength="200">{{ $v('MGRcomment') }}</textarea>
         </div>
     </div>
@@ -119,26 +120,57 @@
     {{-- ส่วนย่อยล่าง (treat) — ผูกกับ NCRNo --}}
     <div class="nc-sub mt-3">
         <div class="nc-sub-head">ส่วนที่แก้ไข <small class="fw-normal">— บันทึกได้เมื่อมี NCRNo แล้ว</small></div>
+        {{-- ป้ายตาม comment ของคอลัมน์ในตาราง treat + เพิ่มช่องที่เดิมไม่อยู่บนฟอร์ม (06/12/2569 ตามที่ผู้ใช้สั่ง)
+             DamageNo / damageCOST อยู่แถวล่างสุด --}}
         <div class="row gx-2 gy-2">
             <div class="col-md-2">
                 <label class="form-label">NCRNo</label>
                 <input type="text" class="form-control bg-light" id="nc_sub_ncrno" value="{{ $ncrNo }}" readonly tabindex="-1">
             </div>
             <div class="col-md-3">
-                <label class="form-label">เงิน claim</label>
-                <input type="text" class="form-control js-comma text-end nc-claim" name="claim" value="{{ $num($t('claim')) }}">
-            </div>
-            <div class="col-md-3">
                 <label class="form-label">เลขที่ใบแก้ไข</label>
                 <input type="text" class="form-control" name="TreatNo" maxlength="15" value="{{ $t('TreatNo') }}">
             </div>
-            <div class="col-md-2">
+            <div class="col-md-4">
+                <label class="form-label">รายละเอียดแก้ไข</label>
+                <input type="text" class="form-control" name="TreatDetail" maxlength="30" value="{{ $t('TreatDetail') }}">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">น้ำหนักแก้ไข (กก.)</label>
+                <input type="text" class="form-control js-comma text-end" name="TreatKG" value="{{ $num($t('TreatKG')) }}">
+            </div>
+        </div>
+        <div class="row row-cols-2 row-cols-md-5 gx-2 gy-2 mt-0">
+            <div class="col">
                 <label class="form-label">ค่าวัตถุดิบ</label>
                 <input type="text" class="form-control js-comma text-end" name="TreatRaw" value="{{ $num($t('TreatRaw')) }}">
             </div>
-            <div class="col-md-2">
-                <label class="form-label">น.น.แก้ไข</label>
-                <input type="text" class="form-control js-comma text-end" name="TreatKG" value="{{ $num($t('TreatKG')) }}">
+            <div class="col">
+                <label class="form-label">ค่า process</label>
+                <input type="text" class="form-control js-comma text-end" name="TreatProcess" value="{{ $num($t('TreatProcess')) }}">
+            </div>
+            <div class="col">
+                <label class="form-label">ค่า QC</label>
+                <input type="text" class="form-control js-comma text-end" name="TreatQC" value="{{ $num($t('TreatQC')) }}">
+            </div>
+            <div class="col">
+                <label class="form-label">ค่า packing</label>
+                <input type="text" class="form-control js-comma text-end" name="TreatPack" value="{{ $num($t('TreatPack')) }}">
+            </div>
+            <div class="col">
+                <label class="form-label">ค่า อื่นๆ (เคลม)</label>
+                <input type="text" class="form-control js-comma text-end nc-claim" name="claim" value="{{ $num($t('claim')) }}">
+            </div>
+        </div>
+        {{-- DamageNo / damageCOST (ไม่มี comment ในตาราง — ตั้งชื่อเอง, ผู้ใช้สั่งเพิ่ม 06/12/2569) · damageCOST เป็น INT --}}
+        <div class="row gx-2 gy-2 mt-0">
+            <div class="col-md-3">
+                <label class="form-label">เลขที่ใบ Damage</label>
+                <input type="text" class="form-control" name="DamageNo" maxlength="15" value="{{ $t('DamageNo') }}">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">ค่าเสียหาย (Damage)</label>
+                <input type="text" class="form-control js-comma text-end" data-decimals="0" name="damageCOST" value="{{ $num($t('damageCOST'), 0) }}">
             </div>
         </div>
     </div>

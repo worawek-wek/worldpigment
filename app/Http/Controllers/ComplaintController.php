@@ -40,7 +40,7 @@ class ComplaintController extends Controller
     ];
 
     /** ช่องตัวเลขของ treat ที่ฟอร์มเขียน (ส่วนย่อยล่างตามผัง Access) */
-    private const TREAT_FORM_MONEY = ['claim', 'TreatRaw'];
+    private const TREAT_FORM_MONEY = ['TreatRaw', 'TreatProcess', 'TreatQC', 'TreatPack', 'claim'];
 
     private const LABELS = [
         'ComplainNO' => 'เลขที่ใบร้องเรียน', 'custno' => 'รหัสลูกค้า', 'custname' => 'ชื่อลูกค้า',
@@ -48,8 +48,9 @@ class ComplaintController extends Controller
         'CauseType' => 'สรุปสาเหตุ', 'CauseTypeRem' => 'ข้อความเพิ่มเติมสรุปสาเหตุ', 'Cause' => 'สาเหตุ',
         'Correct' => 'วิธีแก้ไข', 'Protect' => 'วิธีป้องกัน', 'FollowUp' => 'การติดตามผล',
         'MGRcomment' => 'ความคิดเห็นผู้บริหาร', 'QTY' => 'น้ำหนัก', 'TreatNo' => 'เลขที่ใบแก้ไข',
-        'TreatKG' => 'นน.แก้ไข', 'TreatDetail' => 'รายละเอียดการแก้ไข', 'TreatRaw' => 'ค่าวัตถุดิบ',
-        'TreatProcess' => 'ค่า process', 'TreatQC' => 'ค่า QC', 'TreatPack' => 'ค่า packing', 'claim' => 'เงิน claim',
+        'TreatKG' => 'น้ำหนักแก้ไข', 'TreatDetail' => 'รายละเอียดแก้ไข', 'TreatRaw' => 'ค่าวัตถุดิบ',
+        'TreatProcess' => 'ค่า process', 'TreatQC' => 'ค่า QC', 'TreatPack' => 'ค่า packing', 'claim' => 'ค่า อื่นๆ (เคลม)',
+        'DamageNo' => 'เลขที่ใบ Damage', 'damageCOST' => 'ค่าเสียหาย (Damage)',
     ];
 
     /** รายงาน Excel 4 แบบ (กล่องสรุปรายงานผลในสเปก) */
@@ -260,7 +261,7 @@ class ComplaintController extends Controller
         }
 
         // ถอดคอมมา (ช่อง js-comma) ก่อนตรวจ
-        foreach (['QTY', 'TreatKG', ...self::TREAT_FORM_MONEY] as $f) {
+        foreach (['QTY', 'TreatKG', 'damageCOST', ...self::TREAT_FORM_MONEY] as $f) {
             if ($request->has($f)) {
                 $request->merge([$f => str_replace(',', '', (string) $request->input($f))]);
             }
@@ -273,6 +274,9 @@ class ComplaintController extends Controller
             'QTY'         => 'nullable|numeric',
             'TreatKG'     => 'nullable|numeric',
             'TreatNo'     => 'nullable|string|max:15',
+            'TreatDetail' => 'nullable|string|max:30',
+            'DamageNo'    => 'nullable|string|max:15',
+            'damageCOST'  => 'nullable|numeric',
         ];
         foreach (self::TEXT_COLUMNS as $col => $len) {
             $rules[$col] = $rules[$col] ?? "nullable|string|max:$len";
@@ -328,7 +332,8 @@ class ComplaintController extends Controller
         }
 
         $treatData   = $this->treatPayload($request);
-        $hasTreatVal = collect($treatData)->contains(fn ($v) => $v !== null && $v !== 0.0 && $v !== '');
+        // ตัวเลข 0 (float/int) = ไม่มีค่า
+        $hasTreatVal = collect($treatData)->contains(fn ($v) => is_int($v) || is_float($v) ? (float) $v != 0.0 : ($v !== null && $v !== ''));
 
         if ($hasTreatVal && !Nc::isRealNcrNo($newNo)) {
             return response()->json(['status' => 422, 'message' => 'บันทึกส่วนการแก้ไข / ค่าใช้จ่ายได้เมื่อมี NCR / CAR No. แล้วเท่านั้น']);
@@ -364,7 +369,7 @@ class ComplaintController extends Controller
         return response()->json(['status' => 200, 'message' => $nc ? 'แก้ไขข้อมูลเรียบร้อย' : 'เพิ่มข้อมูลเรียบร้อย']);
     }
 
-    /** ส่วนย่อยล่างตามผัง Access: เงิน claim · เลขที่ใบแก้ไข · ค่าวัตถุดิบ · น.น.แก้ไข — คอลัมน์อื่นของ treat ไม่แตะ */
+    /** ส่วนที่แก้ไข (treat) — ทุกคอลัมน์ · เพิ่ม process/QC/packing/รายละเอียด + DamageNo/damageCOST 06/12/2569 */
     private function treatPayload(Request $request): array
     {
         $num = fn ($v) => $v === null || $v === '' ? 0.0 : round((float) $v, 2);
@@ -375,6 +380,9 @@ class ComplaintController extends Controller
         }
         $data['TreatKG'] = $num($request->input('TreatKG'));
         $data['TreatNo'] = trim((string) $request->TreatNo) ?: null;
+        $data['TreatDetail'] = trim((string) $request->TreatDetail) ?: null;
+        $data['DamageNo']    = trim((string) $request->DamageNo) ?: null;
+        $data['damageCOST']  = (int) round((float) $request->input('damageCOST'));
 
         return $data;
     }
@@ -425,7 +433,9 @@ class ComplaintController extends Controller
                   ->whereRaw("TRIM(nc.NCRNo) NOT IN ('', '-', '--')");
             })
             ->select('nc.*', 'result.rem as degree_name',
-                'treat.claim as t_claim', 'treat.TreatNo as t_no', 'treat.TreatRaw as t_raw', 'treat.TreatKG as t_kg');
+                'treat.claim as t_claim', 'treat.TreatNo as t_no', 'treat.TreatRaw as t_raw', 'treat.TreatKG as t_kg',
+                'treat.TreatDetail as t_detail', 'treat.TreatProcess as t_process', 'treat.TreatQC as t_qc', 'treat.TreatPack as t_pack',
+                'treat.DamageNo as t_dmg_no', 'treat.damageCOST as t_dmg_cost');
 
         switch ($type) {
             case 'product':
@@ -464,10 +474,16 @@ class ComplaintController extends Controller
             ['วิธีป้องกัน',         fn ($r) => $r->Protect, 'wrap'],
             ['ความเห็น ผู้บริหาร',  fn ($r) => $r->MGRcomment, 'wrap'],
             // ส่วนที่แก้ไข (treat) — ไม่มีแถว = ว่าง
-            ['เงิน claim',         fn ($r) => $r->t_claim === null ? null : (float) $r->t_claim, 'num'],
             ['เลขที่ใบแก้ไข',       fn ($r) => $r->t_no],
+            ['รายละเอียดแก้ไข',     fn ($r) => $r->t_detail, 'wrap'],
+            ['น้ำหนักแก้ไข (กก.)',   fn ($r) => $r->t_kg === null ? null : (float) $r->t_kg, 'num'],
             ['ค่าวัตถุดิบ',         fn ($r) => $r->t_raw === null ? null : (float) $r->t_raw, 'num'],
-            ['น.น.แก้ไข',          fn ($r) => $r->t_kg === null ? null : (float) $r->t_kg, 'num'],
+            ['ค่า process',        fn ($r) => $r->t_process === null ? null : (float) $r->t_process, 'num'],
+            ['ค่า QC',             fn ($r) => $r->t_qc === null ? null : (float) $r->t_qc, 'num'],
+            ['ค่า packing',        fn ($r) => $r->t_pack === null ? null : (float) $r->t_pack, 'num'],
+            ['ค่า อื่นๆ (เคลม)',     fn ($r) => $r->t_claim === null ? null : (float) $r->t_claim, 'num'],
+            ['เลขที่ใบ Damage',     fn ($r) => $r->t_dmg_no],
+            ['ค่าเสียหาย (Damage)', fn ($r) => $r->t_dmg_cost === null ? null : (float) $r->t_dmg_cost, 'num'],
         ];
 
         $spreadsheet = new Spreadsheet();
