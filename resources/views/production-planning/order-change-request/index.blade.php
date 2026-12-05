@@ -92,7 +92,7 @@
                             <table id="ocrTable" class="table table-bordered table-striped align-middle">
                                 <thead class="table-light text-center">
                                     <tr>
-                                        <th rowspan="2" class="align-middle">#</th>
+                                        {{-- เอาคอลัมน์ # ออก (06/12/2569 ตามที่ผู้ใช้สั่ง — หน้านี้ไม่มีคอลัมน์จัดการ) --}}
                                         <th rowspan="2" class="align-middle">รหัสสินค้า</th>
                                         <th rowspan="2" class="align-middle">ตามคำสั่งลูกค้าเพื่อ</th>
                                         <th rowspan="2" class="align-middle">เลขที่ใบทบทวนคำสั่งซื้อ</th>
@@ -109,7 +109,6 @@
                                 <tbody>
                                     @forelse($rows as $i => $row)
                                         <tr>
-                                            <td class="text-center">{{ $i + 1 }}</td>
                                             <td>{{ $row['itemno'] ?: '-' }}</td>
                                             <td>{{ $row['custname'] ?: '-' }}</td>
                                             <td>{{ $row['red_bill_code'] ?: '-' }}</td>
@@ -122,7 +121,7 @@
                                         </tr>
                                     @empty
                                         <tr>
-                                            <td colspan="9" class="text-center text-muted py-4">
+                                            <td colspan="8" class="text-center text-muted py-4">
                                                 @if($searched)
                                                     ไม่พบข้อมูล Order ที่ปิดจบงาน หรือมีการเปลี่ยน senddate ในช่วงวันที่ที่เลือก
                                                 @else
@@ -156,7 +155,7 @@
 @if($rows->isNotEmpty())
     // ตารางนี้ render ทุกแถวจากฝั่ง server (ไม่ใช่ serverSide) จึงใช้ DataTables ฝั่ง client เพื่อคลิก sort หัวคอลัมน์
     // - ปิด paging/searching/info เพื่อคงพฤติกรรมเดิม (แสดงทุกแถว + ใช้ช่องค้นหา/ช่วงวันที่ของฟอร์มด้านบน)
-    // - order: [] = คงลำดับเริ่มต้นจาก server (end_close_date, id); คอลัมน์ # ปิด sort แล้ว renumber ตามผลลัพธ์ที่เรียง
+    // - order: [] = คงลำดับเริ่มต้นจาก server (end_close_date, id) · คอลัมน์ # + การ renumber เอาออกแล้ว (06/12/2569)
     var ocrTable = $('#ocrTable').DataTable({
         paging: false,
         info: false,
@@ -164,15 +163,6 @@
         lengthChange: false,
         autoWidth: false,
         order: [],
-        columnDefs: [
-            { targets: 0, orderable: false } // คอลัมน์ # (เลขลำดับ)
-        ]
-    });
-    // renumber คอลัมน์ # ให้ 1..N ตามลำดับที่แสดงจริงหลังคลิก sort
-    ocrTable.on('order.dt', function () {
-        ocrTable.column(0, { order: 'applied' }).nodes().each(function (cell, i) {
-            cell.innerHTML = i + 1;
-        });
     });
 @endif
 

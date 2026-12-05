@@ -15,7 +15,8 @@
 <table class="table table-striped table-hover align-middle">
     <thead class="table-light">
         <tr>
-            <th class="text-center" style="width:50px;">#</th>
+            {{-- จัดการอยู่ซ้ายสุด + เอาคอลัมน์ # ออก (06/12/2569 ตามที่ผู้ใช้สั่ง) --}}
+            <th class="text-center" style="width:200px;">จัดการ</th>
             <th>เลขที่ใบเบิก</th>
             <th>รหัสสี</th>
             <th>รหัสเครื่อง</th>
@@ -23,13 +24,19 @@
             <th class="text-center">วันที่ (Inplan)</th>
             <th>ผู้รับผิดชอบ (ตามแผน)</th>
             <th class="text-center">สถานะ</th>
-            <th class="text-center" style="width:200px;">จัดการ</th>
         </tr>
     </thead>
     <tbody>
         @forelse($jobs as $i => $job)
             <tr>
-                <td class="text-center">{{ $i + 1 }}</td>
+                <td class="text-center">
+                    <button type="button" class="btn btn-sm btn-primary" onclick="openStatus({{ $job->id }})">
+                        <i class="ti ti-edit me-1"></i>อัพเดทสถานะ
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="openDetail({{ $job->id }})">
+                        <i class="ti ti-eye"></i>
+                    </button>
+                </td>
                 <td>{{ $job->red_bill_code ?: '-' }}</td>
                 <td><strong>{{ $job->itemno ?: '-' }}</strong></td>
                 <td>{{ $job->machine_no ?: '-' }}</td>
@@ -50,18 +57,10 @@
                         <span class="badge bg-label-secondary">ยังไม่ระบุ</span>
                     @endif
                 </td>
-                <td class="text-center">
-                    <button type="button" class="btn btn-sm btn-primary" onclick="openStatus({{ $job->id }})">
-                        <i class="ti ti-edit me-1"></i>อัพเดทสถานะ
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="openDetail({{ $job->id }})">
-                        <i class="ti ti-eye"></i>
-                    </button>
-                </td>
             </tr>
         @empty
             <tr>
-                <td colspan="9" class="text-center text-muted py-4">ไม่พบงานตามเงื่อนไขที่เลือก</td>
+                <td colspan="8" class="text-center text-muted py-4">ไม่พบงานตามเงื่อนไขที่เลือก</td>
             </tr>
         @endforelse
     </tbody>
