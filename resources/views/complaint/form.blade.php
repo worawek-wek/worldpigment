@@ -33,7 +33,7 @@
     {{-- แถว 2: ผล · Off Spec · รหัสลูกค้า · ชื่อลูกค้า · เลขที่ใบร้องเรียน --}}
     <div class="row gx-2 gy-2 mt-0">
         <div class="col-md-2">
-            <label class="form-label">ผล</label>
+            <label class="form-label">ผลการตรวจสอบ</label>
             <select class="form-select" name="degree">
                 <option value=""></option>
                 @foreach($degrees as $key => $label)
@@ -70,7 +70,8 @@
         <div class="col-md-3 position-relative">
             <label class="form-label">รหัสสินค้า</label>
             <input type="text" class="form-control" name="ProdNo" id="nc_prodno" maxlength="30" autocomplete="off" value="{{ $v('ProdNo') }}">
-            <div class="form-text nc-prod-name" id="nc_prod_name">{{ $prodName }}</div>
+            {{-- ชื่อสินค้าใต้ช่อง เอาออกแล้ว (06/12/2569 ตามที่ผู้ใช้สั่ง) — เปิดคืน: ปลดคอมเมนต์ + ลบ return บรรทัดแรกของ ncProdName() ใน complaint/index
+            <div class="form-text nc-prod-name" id="nc_prod_name">{{ $prodName }}</div> --}}
         </div>
         <div class="col-md-3">
             <label class="form-label">LotNo</label>
@@ -80,14 +81,14 @@
             <label class="form-label">น้ำหนัก (กก.)</label>
             <input type="text" class="form-control js-comma text-end" name="QTY" value="{{ $num($v('QTY')) }}">
         </div>
-        {{-- สรุปสาเหตุ: เลือกจากรายการ A–I (config/complaint.php) หรือพิมพ์เองได้ — 27/11/2569
+        {{-- สรุปสาเหตุ: เลือกจากรายการ (master tb_complaint_cause — เมนูสรุปสาเหตุ, 06/12/2569) หรือพิมพ์เองได้ — 27/11/2569
              คลิก/พิมพ์ → รายการ .nc-suggest ใต้ช่อง (JS ใน complaint/index) · เก็บข้อความตามที่อยู่ในช่อง (varchar 100) --}}
         <div class="col-md-4 position-relative">
             <label class="form-label">สรุปสาเหตุ</label>
             <div class="input-group">
                 <input type="text" class="form-control" name="CauseType" id="nc_causetype" maxlength="100" autocomplete="off"
                     value="{{ trim((string) $v('CauseType')) }}"
-                    data-options='@json(collect(config('complaint.cause_types'))->map(fn ($desc, $code) => ['code' => (string) $code, 'name' => $desc])->values())'>
+                    data-options='@json($causeOptions ?? [])'>
                 <button type="button" class="btn btn-outline-secondary px-2" id="btn_nc_causetype" tabindex="-1" title="แสดงรายการ">
                     <i class="ti ti-chevron-down"></i>
                 </button>

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ComplaintCauseController;
 use App\Http\Controllers\ComplaintController;
 
 // ระบบ Complaint & NCR — 26/11/2569 (ตารางหลัก nc + result + treat)
@@ -15,4 +16,14 @@ Route::prefix('complaint')->group(function () {
     Route::get('/export-excel',    [ComplaintController::class, 'exportExcel'])->name('complaint.export_excel');
     Route::post('/store',          [ComplaintController::class, 'store'])->name('complaint.store');
     Route::post('/delete',         [ComplaintController::class, 'destroy'])->name('complaint.delete');
+});
+
+// เมนูย่อย "สรุปสาเหตุ" (master tb_complaint_cause: code + ชื่อ) — 06/12/2569 · namespace complaintcause = สิทธิ์แยกจากหน้าหลัก
+Route::prefix('complaint-cause')->group(function () {
+    Route::get('/',               [ComplaintCauseController::class, 'index'])->name('complaintcause.index');
+    Route::get('/datatable',      [ComplaintCauseController::class, 'datatable'])->name('complaintcause.datatable');
+    Route::get('/edit',           [ComplaintCauseController::class, 'edit'])->name('complaintcause.edit');
+    Route::post('/store',         [ComplaintCauseController::class, 'store'])->name('complaintcause.store');
+    Route::post('/delete',        [ComplaintCauseController::class, 'destroy'])->name('complaintcause.delete');
+    Route::post('/toggle-status', [ComplaintCauseController::class, 'toggleStatus'])->name('complaintcause.toggle-status');
 });

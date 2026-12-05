@@ -321,6 +321,7 @@
     // ───────── รหัสสินค้า: รายการแนะนำ + ชื่อสินค้าใต้ช่อง (แสดงอย่างเดียว ไม่บันทึก, 26/11/2569) ─────────
     var ncProdTimer, ncProdXhr;
     function ncProdName() {
+        return; // ชื่อสินค้าใต้ช่องเอาออกแล้ว (06/12/2569 ตามที่ผู้ใช้สั่ง) — ไม่ต้องยิง product-lookup
         var code = $.trim($('#nc_prodno').val());
         var $out = $('#nc_prod_name').removeClass('text-danger');
         clearTimeout(ncProdTimer);
@@ -343,7 +344,7 @@
     $(document).on('change', '#nc_custno', ncProdName);
 
     // ───────── สรุปสาเหตุ: เลือกจากรายการ A–I หรือพิมพ์เองได้ (27/11/2569) ─────────
-    // รายการมาจาก data-options ของช่อง (config/complaint.php → cause_types) ไม่ยิง server
+    // รายการมาจาก data-options ของช่อง (master tb_complaint_cause ที่ server ฝังมากับฟอร์ม — 06/12/2569) ไม่ยิง server
     // คลิกช่อง / ปุ่มลูกศร = รายการทั้งหมด · พิมพ์ = กรองตามตัวที่ขึ้นต้น · พิมพ์ข้อความยาวที่ไม่ตรงรหัส = ซ่อนรายการ (เก็บข้อความตามที่พิมพ์)
     function ncCauseBox() {
         var $group = $('#nc_causetype').closest('.input-group');

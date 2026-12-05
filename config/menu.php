@@ -127,12 +127,29 @@ return [
         'route_name' => 'customer.index',
         'permission' => 'customer read',
     ],
-    // ระบบ Complaint & NCR — ต่อจากฐานข้อมูลลูกค้า — เพิ่ม 26/11/2569 (ตอนนี้เป็นหน้ารอพัฒนา)
-    'Complaint' => [
+    // ระบบ Complaint & NCR — ต่อจากฐานข้อมูลลูกค้า — เพิ่ม 26/11/2569
+    // 06/12/2569 แยกเป็นกลุ่มเมนู 2 เมนูย่อย (ผู้ใช้สั่ง) — key ลูก 'Complaint' คงเดิม ⇒ role ที่เคยติ๊กไว้ยังเข้าได้
+    'ComplaintGroup' => [
         'title' => 'NC-Complaint & NCR',
         'icon' => 'ti-message-report',
-        'route_name' => 'complaint.index',
         'permission' => 'complaint read',
+        'sub_menu' => [
+            'Complaint' => [
+                'title' => 'ระบบ Complaint & NCR',
+                'icon' => '',
+                'menu_parent' => 'ComplaintGroup',
+                'route_name' => 'complaint.index',
+                'permission' => 'complaint read',
+            ],
+            // สรุปสาเหตุ — namespace แยก (complaintcause) ⇒ ติ๊กสิทธิ์ได้แยกจากหน้าหลัก
+            'ComplaintCause' => [
+                'title' => 'สรุปสาเหตุ',
+                'icon' => '',
+                'menu_parent' => 'ComplaintGroup',
+                'route_name' => 'complaintcause.index',
+                'permission' => 'complaint read',
+            ],
+        ],
     ],
     'Report' => [
         'title' => 'R-รายงาน',

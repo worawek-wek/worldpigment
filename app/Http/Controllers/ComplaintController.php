@@ -159,6 +159,8 @@ class ComplaintController extends Controller
             'treat'      => $treat,
             'degrees'    => Nc::degreeOptions(),
             'causeTypes' => Nc::causeTypeOptions(),
+            // รายการช่องสรุปสาเหตุ = master tb_complaint_cause ที่เปิดใช้งาน (06/12/2569 — เดิม config/complaint.php)
+            'causeOptions' => \App\Models\ComplaintCause::activeOptions(),
             'prodName'   => $nc ? $this->productName($nc->ProdNo, $nc->custno) : null,
         ])->render();
 
