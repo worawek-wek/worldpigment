@@ -988,6 +988,16 @@
         return 'ไม่พบประวัติการสั่งซื้อ' + (res && res.data_since ? ' (ข้อมูลตั้งแต่ ' + res.data_since + ')' : '');
     }
 
+    // ข้อความเมื่อพบ: "เกิน 3 ปี" (แดง) + บอกที่มาเมื่อมาจากตาราง lastlott ของระบบเดิม (07/12/2569)
+    // ข้อความคงที่ทั้งหมด จึงต่อเป็น HTML ได้โดยไม่ต้อง escape
+    function lastOrderFoundHtml(res) {
+        let html = res && res.over_3_years ? 'เกิน 3 ปี' : '';
+        if (res && res.source === 'lastlott') {
+            html += (html ? ' ' : '') + '<span class="text-muted fw-normal">(ข้อมูลจากระบบเดิม)</span>';
+        }
+        return html;
+    }
+
     function loadSaleinfoLastOrder() {
         const custno = ($('#form_saleinfo [name="CustNo"]').val() || '').trim();
         const itemno = saleinfoCalcCode();
@@ -1008,7 +1018,7 @@
                 }
                 $('#saleinfo_last_lot').text(res.lot || '—');
                 $('#saleinfo_last_dv').text(res.delivered || '—');
-                $('#saleinfo_last_note').text(res.over_3_years ? 'เกิน 3 ปี' : '');
+                $('#saleinfo_last_note').html(lastOrderFoundHtml(res));
             })
             .always(function () { saleinfoLastXhr = null; });
     }
@@ -1170,7 +1180,7 @@
                         }
                         svText('#sv_last_lot', o.lot);
                         svText('#sv_last_dv', o.delivered);
-                        $('#sv_last_note').text(o.over_3_years ? 'เกิน 3 ปี' : '');
+                        $('#sv_last_note').html(lastOrderFoundHtml(o));
                     });
                 }
 

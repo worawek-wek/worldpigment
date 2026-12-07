@@ -379,7 +379,8 @@ class SaleinfoController extends Controller
      *   Lot ล่าสุด          = `suborder.Lotno` ของใบล่าสุด (`morder.Mdate`) ที่มี Lot แล้ว
      *   วันที่ส่งมอบล่าสุด   = `suborder.DVDate` (วันที่ลูกค้าได้รับ) ที่ใหม่ที่สุด
      *   เกิน 3 ปี            = วันที่ส่งมอบล่าสุดห่างจากวันนี้เกิน 3 ปี
-     * อ่านอย่างเดียว — ไม่เคยสั่ง = found: false
+     * ไม่พบในใบสั่งซื้อ → ค้นสำรองจากตาราง `lastlott` ของระบบเดิม (07/12/2569)
+     * อ่านอย่างเดียว — ไม่พบทั้ง 2 ที่ = found: false
      */
     public function lastOrder(Request $request)
     {
@@ -409,6 +410,27 @@ class SaleinfoController extends Controller
         ];
 
         if (!$base()->exists()) {
+            // ไม่พบในใบสั่งซื้อ → ค้นสำรองจากตาราง lastlott ของระบบเดิม (07/12/2569 ตามที่ผู้ใช้สั่ง)
+            //   lastlott = 1 แถวต่อคู่ (custno, itemno): LastLot = Lot ล่าสุด · LastSend = วันที่ส่งมอบล่าสุด
+            //   เทียบแบบ TRIM เพราะข้อมูลเดิมมีช่องว่างปน · ตอบ source = 'lastlott' ให้จอบอกที่มา
+            $legacy = DB::table('lastlott')
+                ->whereRaw('TRIM(custno) = ?', [$custno])
+                ->whereRaw('TRIM(itemno) = ?', [$itemno])
+                ->orderByDesc('LastSend')
+                ->first(['LastLot', 'LastSend']);
+
+            if ($legacy) {
+                $sent = $legacy->LastSend ? Carbon::parse($legacy->LastSend) : null;
+
+                return response()->json([
+                    'found'        => true,
+                    'source'       => 'lastlott',
+                    'lot'          => trim((string) $legacy->LastLot) ?: null,
+                    'delivered'    => $sent ? $sent->format('d/m/y') : null,
+                    'over_3_years' => self::olderThan3Years($sent),
+                ] + $validToOut);
+            }
+
             // ไม่พบ ≠ เกิน 3 ปี — ระบบมีใบสั่งซื้อย้อนหลังได้แค่ตั้งแต่ใบแรกใน morder (04/12/2569)
             // จอแสดง "ไม่พบประวัติการสั่งซื้อ (ข้อมูลตั้งแต่ mm/yyyy)"
             $since = DB::table('morder')->min('Mdate');
@@ -432,10 +454,24 @@ class SaleinfoController extends Controller
 
         return response()->json([
             'found'      => true,
+            'source'     => 'order',
             'lot'        => $lot,
             'delivered'  => $delivered ? $delivered->format('d/m/y') : null,
-            'over_3_years' => $delivered ? $delivered->lt(now()->subYears(3)) : false,
+            'over_3_years' => self::olderThan3Years($delivered),
         ] + $validToOut);
+    }
+
+    /**
+     * วันที่ส่งมอบล่าสุดเก่ากว่า 3 ปีไหม — เทียบเฉพาะ "วันที่" ไม่คิดเวลา (07/12/2569 ตามที่ผู้ใช้สั่ง)
+     * เส้นแบ่ง = วันนี้ย้อนหลัง 3 ปี · ส่งมอบตรงวันเส้นแบ่งพอดี = ไม่เกิน · ไม่มีวันส่งมอบ = false
+     */
+    private static function olderThan3Years(?Carbon $date): bool
+    {
+        if (!$date) {
+            return false;
+        }
+
+        return $date->copy()->startOfDay()->lt(now()->startOfDay()->subYears(3));
     }
 
     /**
