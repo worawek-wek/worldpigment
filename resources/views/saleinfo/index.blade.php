@@ -1475,6 +1475,8 @@
         $('#tp_setcode').text('—');
         $('#tp_meta').text('');
         $('#tp_price_note').text('').removeClass('saleinfo-price-note-warn');
+        $('#tp_lottest_msg, #tp_testno_msg').text('').addClass('d-none');
+        $('#tp_lottest, #tp_testno').removeClass('is-invalid');
     }
 
     // แสดงผลจาก endpoint — ไม่เจอใบเทสก็บอกเหตุผล ไม่โชว์ 0 ให้เข้าใจผิด
@@ -1495,6 +1497,15 @@
             tpClearAuto('testno');
             tpClearAuto('lottest');
             if (res.reason) $note.text(res.reason).addClass('saleinfo-price-note-warn');
+            // ไม่พบ Test No. / Lot แบบตรงตัว → เตือนใต้ช่องนั้น (07/12/2569)
+            if (res.testno_not_found) {
+                $('#tp_testno').addClass('is-invalid');
+                $('#tp_testno_msg').text(res.testno_msg || res.reason).removeClass('d-none');
+            }
+            if (res.lot_not_found) {
+                $('#tp_lottest').addClass('is-invalid');
+                $('#tp_lottest_msg').text(res.lot_msg || res.reason).removeClass('d-none');
+            }
             return;
         }
 

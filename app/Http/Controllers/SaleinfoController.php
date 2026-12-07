@@ -211,8 +211,7 @@ class SaleinfoController extends Controller
         }
 
         // Test No. กับ Lot Test เป็น "คีย์ค้น" เท่าเทียมกัน — กรอกช่องไหนก็ได้ (Customer เป็นตัวกรองเสริม)
-        // ค้นแบบตรงตัวก่อน ไม่เจอค่อยค้นแบบใกล้เคียง (LIKE) — จอนี้อ่านอย่างเดียว
-        // และผู้ใช้มักพิมพ์เลขที่/Lot มาไม่ครบท่อน จึงยอมให้หลวมได้
+        // ค้นแบบตรงตัว (TRIM) เท่านั้น — ไม่พบ = แจ้งเตือน ไม่ค้นแบบใกล้เคียง (07/12/2569 ตามที่ผู้ใช้สั่ง · เดิมยอม LIKE)
         $build = function (bool $loose) use ($testno, $lottest, $custno) {
             $q = DB::table('access_testmai');
 
@@ -237,8 +236,27 @@ class SaleinfoController extends Controller
         $loose = false;
 
         if (!(clone $query)->exists()) {
-            $query = $build(true);
-            $loose = true;
+            // Test No. / Lot Test ต้องตรงตัวเท่านั้น ไม่ค้นแบบใกล้เคียง → แจ้งเตือนแทน (07/12/2569 ตามที่ผู้ใช้สั่ง)
+            // บอกให้ชัดว่าช่องไหนไม่พบ — เช็คทีละช่องแบบไม่สนเงื่อนไขอื่น
+            $testnoMissing = $testno !== '' && !DB::table('access_testmai')
+                ->whereRaw('TRIM(TestNo) = ?', [$testno])->exists();
+            $lotMissing = $lottest !== '' && !DB::table('access_testmai')
+                ->whereRaw('TRIM(Lotno) = ?', [$lottest])->exists();
+
+            $msgs = [];
+            if ($testnoMissing) $msgs[] = 'ไม่พบ Test No. "' . $testno . '" — กรุณาพิมพ์ให้ครบและตรงตัว';
+            if ($lotMissing)    $msgs[] = 'ไม่พบ Lot Test "' . $lottest . '" — กรุณาพิมพ์ให้ครบและตรงตัว';
+
+            return response()->json([
+                'found'             => false,
+                'customer'          => $customer,
+                'testno_not_found'  => $testnoMissing,
+                'lot_not_found'     => $lotMissing,
+                'testno_msg'        => $testnoMissing ? $msgs[0] : null,
+                'lot_msg'           => $lotMissing ? end($msgs) : null,
+                // แต่ละช่องมีอยู่จริง แต่ไม่เข้ากัน (หรือไม่ใช่ของลูกค้าที่กรอก)
+                'reason'            => $msgs ? implode(' · ', $msgs) : 'ไม่พบใบเทสที่ตรงกับที่ค้น',
+            ]);
         }
 
         // Lot เดียวมีได้หลายใบเทส → เอาใบล่าสุด แล้วส่งรายการที่เหลือไปให้จอบอกผู้ใช้ด้วย

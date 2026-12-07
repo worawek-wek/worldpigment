@@ -63,6 +63,8 @@
                                 </label>
                                 <div class="of-ctl">
                                     <input type="text" id="tp_testno" class="form-control" autocomplete="off">
+                                    {{-- ไม่พบ Test No. แบบตรงตัว = แจ้งเตือนตรงนี้ ไม่ค้นแบบใกล้เคียง (07/12/2569) --}}
+                                    <div class="form-text text-danger d-none" id="tp_testno_msg"></div>
                                 </div>
                             </div>
                             <div class="col-md-6 of-row">
@@ -71,6 +73,8 @@
                                 </label>
                                 <div class="of-ctl">
                                     <input type="text" id="tp_lottest" class="form-control" autocomplete="off">
+                                    {{-- ไม่พบ Lot แบบตรงตัว = แจ้งเตือนตรงนี้ ไม่ค้นแบบใกล้เคียง (07/12/2569) --}}
+                                    <div class="form-text text-danger d-none" id="tp_lottest_msg"></div>
                                 </div>
                             </div>
                             <div class="col-12 of-row">
