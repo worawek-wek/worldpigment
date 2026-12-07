@@ -918,13 +918,28 @@ class QuotationController extends Controller
                         'label_en' => $this->labelEn($c['key'], $label),
                     ];
                 }
-                if ($out) return $out;
+                if ($out) return $this->ensureCodeCol($out);
             }
         }
         $presets = $this->presets();
         $cols = $presets[$this->resolveFormat($header)] ?? $presets[''];
         // แนบ label_en ให้ preset ด้วย (กันกรณีใบเก่าที่ไม่มี col_config)
-        return array_map(fn ($c) => $c + ['label_en' => $this->labelEn($c['key'], $c['label'])], $cols);
+        return $this->ensureCodeCol(array_map(fn ($c) => $c + ['label_en' => $this->labelEn($c['key'], $c['label'])], $cols));
+    }
+
+    /**
+     * คอลัมน์ "สินค้า" (code) ต้องมีทุกรูปแบบเสมอ — แม้ไม่มีข้อมูล (07/12/2569 ตามที่ผู้ใช้สั่ง)
+     * ใบเก่าที่ไม่ได้ติ๊ก "แสดงรหัสสินค้าใน PDF" (col_config ไม่มี code) → เติมกลับเป็นคอลัมน์แรก
+     */
+    private function ensureCodeCol(array $cols): array
+    {
+        foreach ($cols as $c) {
+            if (($c['key'] ?? null) === 'code') {
+                return $cols;
+            }
+        }
+        array_unshift($cols, ['key' => 'code', 'label' => 'สินค้า', 'label_en' => $this->labelEn('code', 'สินค้า')]);
+        return $cols;
     }
 
     /**
@@ -945,6 +960,11 @@ class QuotationController extends Controller
         foreach ($colConfig as $c) {
             $k = $c['key'] ?? null;
             if ($k === null) {
+                continue;
+            }
+            // คอลัมน์สินค้าคงไว้เสมอแม้ทุกแถวว่าง (07/12/2569 ตามที่ผู้ใช้สั่ง)
+            if ($k === 'code') {
+                $out[] = $c;
                 continue;
             }
             foreach ($items as $it) {
@@ -1116,12 +1136,13 @@ class QuotationController extends Controller
      */
     private function buildColConfig(Request $request, array $items): array
     {
-        $showCode = $request->boolean('show_code');
+        // คอลัมน์สินค้าแสดงทุกรูปแบบเสมอ (07/12/2569 ตามที่ผู้ใช้สั่ง) — เลิกใช้ checkbox "แสดงรหัสสินค้าใน PDF"
+        $showCode = true;
         $format   = trim((string) $request->input('col_format', ''));
         $presets  = $this->presets();
 
         if ($format === '' || !isset($presets[$format])) {
-            return $this->deriveColConfig($items, $showCode);
+            return $this->ensureCodeCol($this->deriveColConfig($items, $showCode));
         }
 
         $cols = $presets[$format];

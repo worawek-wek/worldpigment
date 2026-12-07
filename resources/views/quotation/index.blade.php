@@ -494,7 +494,8 @@
                             </div>
                             <div class="d-flex align-items-center gap-3">
                                 {{-- รหัสสินค้าใน PDF: กรอกรหัสไว้เพื่อค้นหาชื่อ/ราคาเสมอ แต่เลือกได้ว่าจะโชว์ให้ลูกค้าเห็นไหม --}}
-                                <div class="form-check mb-0 mt-2">
+                                {{-- ซ่อนแล้ว 07/12/2569 ตามที่ผู้ใช้สั่ง: คอลัมน์สินค้าแสดงทุกรูปแบบเสมอ (server ไม่อ่าน show_code แล้ว) — คง element ไว้เพราะ JS ยังอ้าง #q_show_code --}}
+                                <div class="form-check mb-0 mt-2 d-none">
                                     <input type="hidden" name="show_code" value="0">
                                     <input class="form-check-input" id="q_show_code" name="show_code" type="checkbox" value="1" checked>
                                     <label class="form-check-label" for="q_show_code">

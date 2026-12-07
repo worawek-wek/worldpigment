@@ -292,7 +292,7 @@
             return preg_match('/^(.*\S)\s+\(?(ปัจจุบัน|ใหม่)\)?$/u', $t, $m) ? [$m[1], $m[2]] : null;
         };
         // $grpStart: index → [ชื่อกลุ่ม (escape แล้ว), จำนวนช่องที่คลุม, มีเส้นใต้?] · $grpSub: index → ป้ายแถวล่าง (HTML)
-        $grpStart = []; $grpSub = [];
+        $grpStart = []; $grpSub = []; $headOverride = [];   // $headOverride: index → หัวคอลัมน์ (HTML) ที่กำหนดเอง
         $brkUnitHead = fn ($s) => $headEn ? e($s) : preg_replace('/\s*(\()/u', '<br>$1', e($s), 1);
         for ($i = 0; $i < count($colConfig) - 1; $i++) {
             $a = $splitPair($colConfig[$i]); $b = $splitPair($colConfig[$i + 1]);
@@ -306,9 +306,12 @@
                     if (!str_contains($vl, '(')) {
                         $vl .= $headEn ? ' (THB/kg)' : ' (บาท/กก)';
                     }
+                    // 07/12/2569 ตามที่ผู้ใช้สั่ง: "ใหม่" อยู่เหนือคอลัมน์ราคาใหม่ช่องเดียว (เดิมคลุมรวม Vat ด้วย)
+                    // ⇒ รวม Vat (บาท/กก) เป็นหัวแถวเดียว rowspan=2 แบบคอลัมน์อื่น
                     $grpStart[$i]     = [e($a[1]), 1, true];
-                    $grpStart[$i + 1] = [e($b[1]), 2, true];
-                    $grpSub[$i] = $brkUnitHead($a[0]); $grpSub[$i + 1] = $brkUnitHead($b[0]); $grpSub[$i + 2] = $brkUnitHead($vl);
+                    $grpStart[$i + 1] = [e($b[1]), 1, true];
+                    $grpSub[$i] = $brkUnitHead($a[0]); $grpSub[$i + 1] = $brkUnitHead($b[0]);
+                    $headOverride[$i + 2] = $brkUnitHead($vl);
                     $i += 2;
                     continue;
                 }
@@ -379,6 +382,9 @@
                             } else {
                                 $headHtml = $brkUnit($t);
                             }
+                        }
+                        if (isset($headOverride[$ci])) {
+                            $headHtml = $headOverride[$ci];   // รวม Vat ของ Form 2.1 (07/12/2569)
                         }
                     @endphp
                     {{-- น้ำหนักส่งครั้งละ (delivery_qty) เก็บเป็นข้อความ แต่ให้ชิดขวาเหมือนช่องตัวเลข (19/10/2569) --}}
