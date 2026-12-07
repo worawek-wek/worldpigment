@@ -62,9 +62,11 @@ worldpigment/
 │   │   ├── PlanningRemarkController.php # หมายเหตุวางแผน tb_planning_remark — CRUD master (08/09/2569)
 │   │   ├── QcStatusController.php   # สถานะ QC tb_qc_status — CRUD master (09/09/2569)
 │   │   ├── WorkShiftController.php  # กะการผลิต tb_work_shift — CRUD master (10/11/2569)
+│   │   ├── SystemMigrationController.php  # เมนู "ย้ายฐานข้อมูลเปลี่ยนระบบครั้งแรก" /system-migration — mmtt → tb_planning (07/12/2569)
 │   │   └── ExportExcelController.php
+│   ├── Console/Commands/        # ImportMmttPlanning — artisan planning:import-mmtt (07/12/2569)
 │   ├── Models/
-│   └── Services/                # AccessService, ProductPriceService (04/08/2569), HolidayService (01/09/2569 · workingDayOnOrBefore 13/11/2569)
+│   └── Services/                # AccessService, ProductPriceService (04/08/2569), HolidayService (01/09/2569 · workingDayOnOrBefore 13/11/2569), MmttMigrationService (07/12/2569)
 ├── config/
 │   ├── menu.php                 # โครงสร้างเมนู
 │   ├── product_price.php        # ตารางเงื่อนไขคิดราคาขายจากราคาทุน (04/08/2569)
@@ -90,6 +92,7 @@ worldpigment/
 │   ├── permission.php
 │   ├── product.php              # ข้อมูลสินค้า tb_products (07/08/2569)
 │   ├── holiday.php              # วันหยุดนักขัตฤกษ์ tb_holiday (01/09/2569)
+│   ├── migration.php            # ย้ายฐานข้อมูลเปลี่ยนระบบครั้งแรก systemmigration.* (07/12/2569)
 │   ├── pricerule.php            # ตั้งค่าเงื่อนไขราคา tb_price_rule (21/08/2569)
 │   └── colorrate.php            # จัดการกลุ่มราคา zcolorrate (19/09/2569)
 └── public/
@@ -148,7 +151,7 @@ php artisan migrate --seed
 
 `routes/web.php` เป็นจุดเริ่มต้น แต่ route ส่วนใหญ่แยกอยู่ใน**ไฟล์ตาม feature** ในโฟลเดอร์ `routes/` และถูกดึงเข้ามาด้วย `@include_once(...)` จาก*ภายใน* group `Route::middleware('auth')` ใน `web.php`:
 
-- `color-matching.php`, `quotation.php`, `saleinfo.php`, `pricerule.php`, `colorrate.php`, `order.php`, `customer.php`, `complaint.php`, `report.php`, `permission.php`, `product.php`, `holiday.php`, `worker.php`, `production.php`
+- `color-matching.php`, `quotation.php`, `saleinfo.php`, `pricerule.php`, `colorrate.php`, `order.php`, `customer.php`, `complaint.php`, `report.php`, `permission.php`, `product.php`, `holiday.php`, `migration.php`, `worker.php`, `production.php`
 
 ดังนั้น route ในไฟล์เหล่านี้จึงถูกป้องกันด้วย `auth` โดยปริยายจากตำแหน่งที่มัน include เข้ามา — **ห้าม** ครอบ `auth` ซ้ำอีก
 
@@ -806,6 +809,27 @@ Auth เป็นแบบ session-based; middleware `loggedin` (`app/Http/Middl
 - **ทดสอบแล้ว**: import ทั้ง 3 ไฟล์เข้า database `test` → โครงสร้างตรงกับ DB จริง**เป๊ะทุกตัวอักษร** · จำนวนแถวครบ · `costup`/`itype` เป็น NULL ทั้งหมด · `uprice.id` = 1..60712 ไม่ซ้ำ · ภาษาไทยตรงกับตารางจริง
 - ไฟล์โตขึ้นจากการเติมชื่อคอลัมน์: `appvreq` 4.9→7.6 MB · `morder` 2.3→3.8 MB · `uprice` 11.6→19.1 MB (สำรองต้นฉบับไว้ใน scratchpad ของ session 22/09/2569 — **ไม่ได้เก็บในโปรเจกต์**)
 - **อีก 4 ไฟล์ไม่ต้องแก้** (`orderrun` · `pdprice` · `suborder` · `target`) — โครงสร้างตรงกับ DB อยู่แล้ว และ `INSERT` ยังเป็นแบบไม่ระบุคอลัมน์ตามต้นฉบับ
+
+🟢 **dump ชุด 07/12/2569 (`docs/db-691207/`, 17 ตาราง) แก้ให้ตรงกับ DB จริงแล้ว — ใช้เป็นข้อมูลทดสอบ** (ตามที่ผู้ใช้สั่ง)
+- ไฟล์ต้นฉบับจากลูกค้าเป็น **CP874 (TIS-620)** ไม่ใช่ UTF-8 + `TYPE=MyISAM` + `INSERT` ไม่ระบุคอลัมน์ ⇒ import ตรง ๆ ไม่ได้ / ภาษาไทยเพี้ยน / คอลัมน์ที่ระบบเราเพิ่มหาย
+- สิ่งที่แก้: แปลงเป็น UTF-8 + `SET NAMES utf8;` · `CREATE TABLE` = `SHOW CREATE TABLE` จาก DB จริง (`203.146.170.155` / `zwek_worldpigment`, ตัด `AUTO_INCREMENT=N`, `utf8mb3` → `utf8`) · `INSERT` ระบุชื่อคอลัมน์ · `SET SESSION sql_mode='';` เฉพาะไฟล์ที่มี `0000-00-00` (`appvreq` / `appvcredit`)
+- ทดสอบ import เข้า DB ชั่วคราวในเครื่อง (strict mode) ผ่านครบ 17 ตาราง · จำนวนแถวครบ · `SHOW COLUMNS` ตรงกับ DB จริงทุกตาราง · ภาษาไทยถูก (ลบ DB ทดสอบแล้ว)
+- 🔴 **import เข้า DB จริงแล้ว 07/12/2569 ตามที่ผู้ใช้สั่ง** (`203.146.170.155` / `zwek_worldpigment` — ยังเป็นระบบทดสอบ) · ตรวจหลัง import: จำนวนแถวครบทั้ง 17 ตาราง · `SHOW COLUMNS` เท่าเดิม · index `suborder_orderno_index` ยังอยู่ · ภาษาไทยถูก · **สำรอง 17 ตารางก่อน import ไว้ที่ `storage/app/db-backup-691207/before-import-17tables.sql`** (gitignore — ย้อนกลับได้ด้วยการ import ไฟล์นี้)
+- ⚠ ไฟล์มี `DROP TABLE IF EXISTS` ⇒ import = **แทนที่ข้อมูลเดิมทั้งตาราง** · คอลัมน์ที่ระบบเราเพิ่ม (`morder.itype`, `qmast.created_by`, `testmain.ResinSource` ฯลฯ) ได้ NULL/ค่า default · `id` ของ `qmast` / `testmain` / `uprice` ถูกออกใหม่ 1..N · ตาราง `tb_*` ที่อ้างข้อมูลเดิม (เช่น `tb_order_change*` อ้าง `suborder.Runno`, `tb_planning_header.orderno`) ไม่ถูกแตะ อาจไม่ตรงกับข้อมูลชุดใหม่
+- 🔴 **รัน `--execute` แล้ว 07/12/2569 13:59 ตามที่ผู้ใช้สั่ง ("ย้ายเลย สถานะว่าง")** บน DB จริง กลุ่ม `order,internal` → ย้าย **252 งาน / 252 header** (header ได้ `remark` = "ย้ายจากแผนผลิตเดิม (mmtt)" — ใช้เป็นตัวระบุชุดนี้ · ย้อนกลับ = ลบ tb_planning ของ header กลุ่มนี้แล้วลบ header) · `planning_status` ว่างทุกแถว · ข้าม 23 แถวที่ผู้ใช้กดสร้างแผนจากใบสั่งซื้อไปเองแล้ว (header id 1-24 สร้าง 13:30 น.) + 2 แถวเลขที่ใบเบิกซ้ำ (`HI58919/R1`, `CP691201`) · กลุ่ม `other` ยังไม่ย้าย · CSV ผล: `storage/app/mmtt-import/execute-20261207-135948.csv`
+- 🟢 **เมนู "ย้ายฐานข้อมูลเปลี่ยนระบบครั้งแรก" (`/system-migration`, 07/12/2569 ตามที่ผู้ใช้สั่ง — ใช้ตอนเปลี่ยนระบบจริง):** `SystemMigrationController` + `routes/migration.php` (`systemmigration.*`) + view `system-migration/index.blade.php` · menu key **`SystemMigration`** (ล่างสุดของเมนู — ผู้ใช้สั่ง 07/12/2569 · พนักงานต้องติ๊กเมนูให้ role ก่อน) · ตรรกะย้ายอยู่ที่ **`App\Services\MmttMigrationService`** ใช้ร่วมกับ artisan (command เป็นแค่ตัวเรียก)
+  - หน้าจอ: การ์ดสรุป (งานใน mmtt · สถานะ Planning/วิธีการผลิตที่เปิดใช้ · งานที่ย้ายแล้ว) · **ขั้นที่ 1 ย้ายงาน** (เลือกกลุ่ม → ตรวจสอบ / ย้ายจริง) · **ขั้นที่ 2 เติมวิธีล้าง** · **ย้อนกลับ** (ลบ header ที่มี HEADER_MARK + tb_planning + `tb_planning_prod_method/packing/warehouse/status_log` ของงานชุดนี้ · บล็อกถ้ามี `tb_semi_pigment` หรือแผนลูกผูกอยู่) · ผลแสดงตารางสรุป + ค่าที่ไม่พบใน master + รายแถว + ปุ่มดาวน์โหลด CSV (`systemmigration.csv` รับเฉพาะชื่อไฟล์รูปแบบ `xxx-YYYYmmdd-HHiiss.csv`)
+  - 🔒 **ตรวจสอบได้ทุกคนที่เข้าเมนู · ย้ายจริง / ย้อนกลับ = admin (ตาราง `users`) หรือพนักงานแผนก IT** (`SystemMigrationController::canRun()` — server ตอบ 403 · ปุ่มซ่อนบนจอ)
+  - artisan เพิ่ม `--rollback` (คู่ `--execute`)
+  - ทดสอบผ่าน controller แล้ว (render หน้า · ตรวจสอบ = ข้ามทั้งหมดเพราะย้ายไปแล้ว · ไม่เลือกกลุ่ม 422 · ไม่มีสิทธิ์ 403 · ตรวจย้อนกลับ · CSV ชื่อผิด 404) · ไม่ได้กดย้ายจริง/ย้อนกลับ · ยังไม่ได้เปิดดูในเบราว์เซอร์ · ⚠ ตารางรายแถวบนจอแสดงทุกแถว (mmtt ~300-400 แถว ยังไหว)
+- **ย้ายงานค้างจากแผนผลิตเดิม `mmtt` → `tb_planning_header` + `tb_planning` (07/12/2569):** artisan command `php artisan planning:import-mmtt` (`app/Console/Commands/ImportMmttPlanning.php`) · **ค่าเริ่มต้น = dry-run** (ไม่เขียน DB · สรุปบนจอ + CSV รายแถวที่ `storage/app/mmtt-import/dryrun-*.csv`) · `--execute` = เขียนจริงในทรานแซกชันเดียว · `--groups=order,internal,other` (ค่าเริ่มต้น `order,internal`): order = Orderno มีใน `morder` → plan_type `ORDER` · internal = ไม่มีใน morder → `PLAN` · other = prefix MB/VM/TW/SL/RB (ล้างเครื่อง/ทดลอง/จอดเครื่อง)
+  - mmtt เป็นกระดานงานค้าง (`END=0` ทุกแถว) · 1 แถว = 1 item · `red_bill_code` = `Note1` (ว่าง = `Orderno`) · header 1 ใบต่อ Orderno · รันซ้ำได้ (ข้าม header/เลขที่ใบเบิกที่มีแล้ว · เลขที่ใบเบิกซ้ำกันเองใน mmtt = ข้ามแถวหลัง)
+  - **`STU_Now` → `planning_status` เทียบชื่อกับ `tb_planning_status` ของแผนก (ผู้ใช้สั่ง) ไม่พบ = ปล่อยว่าง** · `QC_NEW` → `tb_qc_status.id` · `QC_Time` / `PRO_Start_Time` ใช้ส่วนเวลา · header ได้ `remark` = "ย้ายจากแผนผลิตเดิม (mmtt)"
+  - **วิธีล้าง `Remark3` → `tb_planning_prod_method` (07/12/2569 ตามที่ผู้ใช้สั่ง — รันแล้ว):** `--prod-method-only` เติมให้งานที่ย้ายไปแล้ว (จับคู่ `red_bill_code` + header ที่มี HEADER_MARK · ข้ามงานที่มีวิธีล้างแล้ว) · การ `--execute` รอบปกติก็เติมให้ด้วย · เทียบชื่อกับ `tb_prod_method` (active) แบบตัดช่องว่าง/ไม่สนตัวพิมพ์ แผนกเดียวกันก่อน แล้วแผนกใดก็ได้ · ไม่พบ = ข้าม · ได้ 1 แถว (`sort`=1, ไม่มีวันที่/เวลา) · ผล: เพิ่ม **46 งาน** · ข้าม 7 (`เดินล้างวิธีที่ 2 15AXVR800/802` / `15RRVR807CL` / `1500820` / `ค้างผลิต 5 ชุด` — ไม่มีใน master) · CSV `storage/app/mmtt-import/prodmethod-execute-20261207-140210.csv`
+  - **ยังไม่ย้าย (จดใน CSV):** `En_DATE` · `QTY_NET` · `QC2Date` · `TText*` / `TTime*` (ยังไม่รู้ความหมาย) · `SEMI`/`PIGMENT` ลงคอลัมน์ข้อความ ไม่สร้างคำขอ `tb_semi_pigment`
+  - dry-run ครั้งแรก: mmtt เหลือ 277 แถว (ตอนสำรวจมี 399 — มีการแก้ข้อมูลระหว่างนั้น) · ย้ายได้ 275 · `tb_planning_status` ใน DB จริงมีแค่ 1 แถว ⇒ สถานะไม่ตรงสักแถว ต้องตั้ง master ก่อน
+- ⚠ `testmain` ในไฟล์ลูกค้าไม่มีค่า `custname` เลย (NULL ทุกแถว — มาจากต้นทาง)
+- ถ้าได้ dump ชุดใหม่: สคริปต์แปลง (`fixdump.php` / `showcreate.php`) อยู่ใน scratchpad ของ session ไม่ได้เก็บในโปรเจกต์
 - ⚠ **`appvreq.sql` ยังต้องการ `SET SESSION sql_mode='';`** (มีอยู่ในไฟล์แล้ว) เพราะค่า `0000-00-00` ใน `AppvDT` และ default ของ `ReqDate`
 
 🔴 **import ทับตาราง legacy = คอลัมน์ที่ระบบเราเพิ่มไว้หายไป แต่ตาราง `migrations` ยังบอกว่า "รันแล้ว"** ⇒ `php artisan migrate` **จะไม่รันซ้ำให้** ต้องซ่อมมือ (ตรวจพบ 21/09/2569 — **แก้ที่ต้นเหตุแล้ว** ดูหัวข้อบน แต่เก็บวิธีซ่อมไว้เผื่อเจอไฟล์ dump ชุดใหม่)

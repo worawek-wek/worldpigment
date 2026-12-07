@@ -271,5 +271,13 @@ return [
         'permission' => 'planningremark read',
     ],
 
+    // ย้ายฐานข้อมูลเปลี่ยนระบบครั้งแรก — ย้ายงานค้างจาก mmtt → tb_planning (07/12/2569)
+    // วางล่างสุดของเมนู (ผู้ใช้สั่ง 07/12/2569)
+    'SystemMigration' => [
+        'title' => 'ย้ายฐานข้อมูลเปลี่ยนระบบครั้งแรก',
+        'icon' => 'ti-database-import',
+        'route_name' => 'systemmigration.index',
+        'permission' => 'systemmigration read',
+    ],
 
 ];

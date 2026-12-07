@@ -110,6 +110,7 @@ Route::middleware(['auth', 'access'])->group(function() {
     @include_once('permission.php');
     @include_once('product.php');   // ข้อมูลสินค้า (tb_products) — 07/08/2569
     @include_once('holiday.php');   // ตารางวันหยุดนักขัตฤกษ์ (tb_holiday) — 01/09/2569
+    @include_once('migration.php'); // ย้ายฐานข้อมูลเปลี่ยนระบบครั้งแรก (mmtt → tb_planning) — 07/12/2569
     @include_once('worker.php');     // หน้าพนักงานหน้างาน (Worker) — อัพเดทสถานะงานตัวเอง (11/08/2569)
     @include_once('qc.php');         // หน้าพนักงาน QC — ตรวจงานที่ส่ง QC รอผล (09/09/2569)
 
