@@ -269,12 +269,6 @@ class OrderApprovalController extends Controller
             ->orderByDesc('DATE')
             ->first(['PRICE', 'REM1', 'REM2']);
 
-        $appv = DB::table('appvreq')
-            ->where('custno', $custno)
-            ->where('itemno', $itemno)
-            ->orderByDesc('ReqDate')
-            ->first(['price1', 'price2', 'price3']);
-
         // ราคากลุ่ม A/B/C ของรหัสสินค้า (zcolorrate — ตัวเดียวกับเมนู "จัดการกลุ่มราคา") — 12/10/2569
         // ไม่ผูกกับลูกค้า · รหัสไม่มีในตาราง = null (จอโชว์ขีด —)
         $rate = DB::table('zcolorrate')
@@ -292,11 +286,13 @@ class OrderApprovalController extends Controller
             'fixed_price' => $uprice->PRICE ?? null,
             'rem1'        => $uprice->REM1 ?? null,
             'rem2'        => $uprice->REM2 ?? null,
-            // ราคา 1/2/3 = สำเนาในใบขอราคาล่าสุด (appvreq) · คู่ที่ไม่เคยขอราคา = คำนวณสดจากระบบกำหนดราคา
-            // (01/12/2569 — เดิมว่าง ทั้งที่คำนวณได้ เช่น ลูกค้า 36017 + MB1B481EY)
-            'price1'      => $appv ? $appv->price1 : ($calc['prices']['price_1'] ?? null),
-            'price2'      => $appv ? $appv->price2 : ($calc['prices']['price_2'] ?? null),
-            'price3'      => $appv ? $appv->price3 : ($calc['prices']['price_3'] ?? null),
+            // ราคา 1/2/3 = คำนวณสดจากระบบกำหนดราคา ด้วยรหัสสินค้าตรงตัว (ตัวเดียวกับจอ "ค้นหาราคาสินค้า" ใน /saleinfo)
+            //   (07/12/2569 ผู้ใช้สั่ง — เดิมใช้สำเนาในใบขอราคาล่าสุด appvreq ก่อน ทำให้ไม่ตรงกับ /saleinfo
+            //    เช่น HI59092 / MB8A925B: appvreq 04/03/2025 = 160/182/237 · คำนวณสด = 145/166/216)
+            //   คำนวณไม่ได้ (ไม่มีราคาทุน) = ว่าง เหมือน /saleinfo ทุกกรณี (07/12/2569 ผู้ใช้สั่งเอา fallback appvreq ออก)
+            'price1'      => $calc['prices']['price_1'] ?? null,
+            'price2'      => $calc['prices']['price_2'] ?? null,
+            'price3'      => $calc['prices']['price_3'] ?? null,
         ];
     }
 
