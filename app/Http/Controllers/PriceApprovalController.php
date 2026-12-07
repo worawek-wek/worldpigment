@@ -190,6 +190,7 @@ class PriceApprovalController extends Controller
                 'price2'  => $req->price2,
                 'price3'  => $req->price3,
                 'remark'  => $req->remark,
+                'MGTrem'  => $req->MGTrem ?? null,   // ความเห็นผู้บริหาร (07/12/2569)
                 'costup'  => self::checked($req->costup ?? null),
                 'Appv'    => self::checked($req->Appv),
             ] : null,
@@ -765,6 +766,13 @@ class PriceApprovalController extends Controller
             'costup'  => $request->boolean('costup') ? -1 : 0,
             'Appv'    => $appv ? -1 : 0,
         ];
+
+        // ความเห็นผู้บริหาร (`appvreq.MGTrem`, varchar 100) — 07/12/2569
+        // เขียนเฉพาะในโหมดอนุมัติ และเมื่อจอส่ง key มา ⇒ MK ที่แก้ใบนอกโหมดอนุมัติไม่ทับความเห็นเดิม
+        if ($mdMode && $request->has('MGTrem')) {
+            $mgt = $this->nullIfBlank($request->input('MGTrem'));
+            $row['MGTrem'] = $mgt === null ? null : mb_substr($mgt, 0, 100);
+        }
 
         // เวลาที่กดอนุมัติ (`appvreq.AppvDT`) — 21/09/2569
         // เพิ่งอนุมัติ = ประทับเวลาปัจจุบัน · ยกเลิกอนุมัติ = ล้างทิ้ง

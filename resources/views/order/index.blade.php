@@ -2835,6 +2835,7 @@
         $('#a_validtoBox').toggleClass('d-none', !unlocked);
         $('#a_Appv').closest('.form-check')
             .attr('title', unlocked ? '' : 'ต้องกรอกรหัสเพื่อเข้าสู่โหมดอนุมัติก่อน');
+        syncApprovalEditable();   // ช่องความเห็นผู้บริหาร (MGTrem) ขึ้นกับโหมดอนุมัติด้วย
     }
 
     function approvalUnlock(){
@@ -2897,6 +2898,8 @@
     function syncApprovalEditable(){
         var canEdit = apvMode === 'new' || !!(apvReq && apvReq.ReqDate);
         $('#a_price, #a_weight, #a_remark, #a_costup, #btnApprovalSave').prop('disabled', !canEdit);
+        // ความเห็นผู้บริหาร (MGTrem) — แก้ได้เฉพาะโหมดอนุมัติ (07/12/2569)
+        $('#a_MGTrem').prop('disabled', !(canEdit && apvMdUnlocked));
     }
 
     // ปุ่ม "สร้างราคาพิเศษใหม่" — ล้างฟอร์มแล้วเข้าโหมดสร้างใหม่ (ออกจากโหมดนี้ = กด Refresh หรือเลือกใบจากตัวเดินระเบียน)
@@ -3174,6 +3177,7 @@
             $('#a_price').val(commaFmt(r.price, 2));
             $('#a_weight').val(commaFmt(r.weight, 2));
             $('#a_remark').val(r.remark || '');
+            $('#a_MGTrem').val(r.MGTrem || '');
             $('#a_costup').prop('checked', !!r.costup);
             $('#a_Appv').prop('checked', !!r.Appv);
         }
@@ -3523,6 +3527,8 @@
             price2:      apvPriceRaw('#a_price2'),
             price3:      apvPriceRaw('#a_price3'),
             remark:      $('#a_remark').val(),
+            // ส่งเฉพาะโหมดอนุมัติ (undefined = jQuery ไม่ส่ง key) — server ก็เขียนเฉพาะโหมดอนุมัติ
+            MGTrem:      apvMdUnlocked ? $('#a_MGTrem').val() : undefined,
             costup:      $('#a_costup').is(':checked') ? 1 : 0,
             Appv:        approve ? 1 : 0,
             valid_to:    $('#a_validto').val(),

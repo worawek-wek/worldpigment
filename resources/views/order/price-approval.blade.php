@@ -265,6 +265,18 @@
                 </div>
             </div>
 
+            {{-- ความเห็นผู้บริหาร = appvreq.MGTrem (07/12/2569 ตามที่ผู้ใช้สั่ง)
+                 ทุกคนเห็น · แก้ได้เฉพาะโหมดอนุมัติ (syncApprovalEditable) · server เขียนเฉพาะโหมดอนุมัติ --}}
+            <div class="row gx-3 gy-2 mt-0">
+                <div class="col-12 of-row">
+                    <label class="form-label text-danger" for="a_MGTrem">ความเห็น ผู้บริหาร</label>
+                    <div class="of-ctl">
+                        <textarea id="a_MGTrem" class="form-control" rows="2" maxlength="100"
+                            title="แก้ได้เฉพาะในโหมดอนุมัติ"></textarea>
+                    </div>
+                </div>
+            </div>
+
             <div class="row gx-3 gy-2 mt-0">
                 <div class="col-md-5 of-row">
                     <div class="form-label" aria-hidden="true"></div>
