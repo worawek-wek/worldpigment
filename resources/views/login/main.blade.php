@@ -51,7 +51,9 @@
                     name="email-username"
                     placeholder=""
                     autofocus
-                    value="admin@gmail.com" />
+                    value="{{ Cookie::get('remember_email') }}"
+                    {{-- value="admin@gmail.com" /> --}}
+
                 <div id="error-email" class="login__input-error text-danger mt-2"></div>
                 </div>
                 <div class="mb-3 form-password-toggle">
@@ -67,20 +69,21 @@
                       id="password"
                       class="form-control"
                       name="password"
-                      placeholder="&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;"
                       aria-describedby="password"
-                      value="172839" />
+                      value="{{ Cookie::get('remember_password') }}"
+                      placeholder="&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;">
+                      {{-- value="172839" /> --}}
                     <span class="input-group-text cursor-pointer" onclick="togglePassword()"><i id="eye-icon" class="ti ti-eye-off"></i></span>
                   </div>
                   <div id="error-password" class="login__input-error text-danger mt-2"></div>
                 </div>
-              </form>
-                {{-- <div class="mb-3">
+                </form>
+                <div class="mb-3">
                   <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="remember-me" />
+                    <input class="form-check-input" type="checkbox" id="remember-me" @if(Cookie::get('remember_email')) checked @endif />
                     <label class="form-check-label" for="remember-me"> Remember Me </label>
                   </div>
-                </div> --}}
+                </div>
                 <button id="btn-login" class="btn btn-main w-100">Sign in</button>
             </div>
                 {{-- <p class="text-center">
@@ -138,7 +141,8 @@
         // ชื่อเดียวกันทุกโปรเจ็ค Laravel บน localhost จึงอาจเป็นของโปรเจ็คอื่น
         axios.post(`login`, {
             email: email,
-            password: password
+            password: password,
+            remember: $('#remember-me').is(':checked')  // ส่งค่า remember ไปด้วย
         }, {
             headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') }
         }).then(res => {
