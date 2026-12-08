@@ -10,7 +10,7 @@
 <style>
     #cpCheckDialog { position: fixed; inset: 0; z-index: 1100; background: rgba(34, 48, 62, .55);
                      display: flex; align-items: center; justify-content: center; padding: 1rem; overflow-y: auto; }
-    #cpCheckDialog .cp-box { width: 100%; max-width: 860px; background: #dfe3f3; border-radius: .5rem;
+    #cpCheckDialog .cp-box { width: 100%; max-width: 960px; background: #dfe3f3; border-radius: .5rem;
                              box-shadow: 0 .5rem 2rem rgba(0,0,0,.35); }
     #cpCheckDialog .cp-head { display: flex; align-items: center; justify-content: space-between;
                               padding: .6rem 1rem; background: #fff; border-radius: .5rem .5rem 0 0; }
@@ -55,7 +55,7 @@
                     <table class="w-100" style="border-collapse: separate; border-spacing: 0 .35rem;">
                         <tr>
                             <td class="cp-lbl">1. ใบเสนอราคาล่าสุดลงวันที่</td>
-                            <td style="width: 140px;"><input type="text" id="cp_Qdate" class="form-control form-control-sm" autocomplete="off"></td>
+                            <td style="width: 240px;"><input type="text" id="cp_Qdate" class="form-control form-control-sm" autocomplete="off"></td>
                         </tr>
                         <tr id="cp_qdate_warn" class="d-none">
                             <td colspan="2" class="text-danger fw-semibold">ใบราคาเกิน 90 วัน เช็คราคาใหม่</td>
@@ -66,7 +66,7 @@
                         </tr>
                         <tr>
                             <td class="cp-lbl">3. รหัสเม็ด #1</td>
-                            <td><input type="text" id="cp_Resin1Code" class="form-control form-control-sm" maxlength="20" autocomplete="off"></td>
+                            <td><input type="text" id="cp_Resin1Code" class="form-control form-control-sm cp-left" maxlength="50" title="รหัสเม็ด ยาวได้สูงสุด 50 ตัวอักษร" autocomplete="off"></td>
                         </tr>
                         <tr>
                             <td class="cp-lbl ps-4">ค่าเม็ด #1 ครั้งนี้</td>
@@ -80,7 +80,7 @@
                         </tr>
                         <tr>
                             <td class="cp-lbl ps-4">รหัสเม็ด #2</td>
-                            <td><input type="text" id="cp_Resin2Code" class="form-control form-control-sm" maxlength="20" autocomplete="off"></td>
+                            <td><input type="text" id="cp_Resin2Code" class="form-control form-control-sm cp-left" maxlength="50" title="รหัสเม็ด ยาวได้สูงสุด 50 ตัวอักษร" autocomplete="off"></td>
                         </tr>
                         <tr>
                             <td class="cp-lbl ps-4">ค่าเม็ด #2 ครั้งนี้</td>

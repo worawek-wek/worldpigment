@@ -1061,7 +1061,7 @@ class OrderController extends Controller
     private function saveCpItemPrice(string $orderno, string $itemno, $price, array $cp): void
     {
         $num = fn ($k) => $this->numOrNull($cp[$k] ?? null);
-        $txt = fn ($k) => ($v = trim((string) ($cp[$k] ?? ''))) === '' ? null : mb_substr($v, 0, 20);
+        $txt = fn ($k) => ($v = trim((string) ($cp[$k] ?? ''))) === '' ? null : mb_substr($v, 0, 50);
 
         $wage = $num('wage');
         $r1p  = $num('Resin1Price');
