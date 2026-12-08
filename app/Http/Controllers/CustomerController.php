@@ -509,6 +509,11 @@ class CustomerController extends Controller
      */
     public static function canEditSaved(): bool
     {
+        // ITAdmin ผ่านทุกด่าน (08/12/2569)
+        if (AccessControl::isItAdmin()) {
+            return true;
+        }
+
         $account = AccessControl::currentAccount();
 
         return $account instanceof Emp
@@ -524,6 +529,11 @@ class CustomerController extends Controller
      */
     public static function canEditCustomerMain(): bool
     {
+        // ITAdmin ผ่านทุกด่าน (08/12/2569)
+        if (AccessControl::isItAdmin()) {
+            return true;
+        }
+
         $account = AccessControl::currentAccount();
 
         return $account instanceof Emp
@@ -538,6 +548,11 @@ class CustomerController extends Controller
      */
     public static function canEditCredit(): bool
     {
+        // ITAdmin ผ่านทุกด่าน (08/12/2569)
+        if (AccessControl::isItAdmin()) {
+            return true;
+        }
+
         $account = AccessControl::currentAccount();
 
         return $account instanceof Emp
@@ -553,7 +568,7 @@ class CustomerController extends Controller
      */
     public static function canEditSubData(): bool
     {
-        if (AccessControl::isAdmin()) {
+        if (AccessControl::isSuperUser()) {
             return true;
         }
 

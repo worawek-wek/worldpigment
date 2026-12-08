@@ -122,7 +122,7 @@ class SystemMigrationController extends Controller
     /** ย้ายจริง / ย้อนกลับ ได้เฉพาะ admin (ตาราง users) หรือพนักงานแผนก IT */
     public static function canRun(): bool
     {
-        if (AccessControl::isAdmin()) return true;
+        if (AccessControl::isSuperUser()) return true;
         $account = AccessControl::currentAccount();
 
         return $account instanceof Emp && strtoupper(trim((string) $account->dept)) === 'IT';

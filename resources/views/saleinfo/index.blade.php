@@ -996,7 +996,8 @@
     // ข้อความคงที่ทั้งหมด จึงต่อเป็น HTML ได้โดยไม่ต้อง escape
     function lastOrderFoundHtml(res) {
         let html = res && res.over_3_years ? 'เกิน 3 ปี' : '';
-        if (res && res.source === 'lastlott') {
+        // legacy = มีใบสั่งซื้อแล้วแต่บางช่องเติมจาก lastlott (08/12/2569)
+        if (res && (res.source === 'lastlott' || res.legacy)) {
             html += (html ? ' ' : '') + '<span class="text-muted fw-normal">(ข้อมูลจากระบบเดิม)</span>';
         }
         return html;

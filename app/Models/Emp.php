@@ -29,6 +29,9 @@ class Emp extends Authenticatable
     // — ไม่มีปุ่ม "สร้างแผน" / "แก้ไข" และ server ตอบ 403 ถ้ายิงตรง (07/11/2569 ตามที่ผู้ใช้สั่ง)
     public const PLANNING_READONLY_ROLES = ['Sale', 'MK Admin'];
 
+    // ชื่อ Role "ผู้ดูแลระบบ IT" — เข้าถึงได้ทุกเมนู + ผ่านทุกด่านสิทธิ์ เพิ่ม/แก้ไข/ลบ เหมือน admin (08/12/2569 ตามที่ผู้ใช้สั่ง)
+    public const IT_ADMIN_ROLE_NAME = 'ITAdmin';
+
     // ไม่ส่งรหัสผ่าน (hash) ออกไปกับ response JSON
     protected $hidden = ['password', 'pwd'];
 
@@ -46,6 +49,14 @@ class Emp extends Authenticatable
         return $this->role_id
             && $this->role
             && $this->role->name === self::QC_ROLE_NAME;
+    }
+
+    // เป็นผู้ดูแลระบบ IT (role ITAdmin) หรือไม่ — ดูจากชื่อ role
+    public function isItAdmin(): bool
+    {
+        return $this->role_id
+            && $this->role
+            && $this->role->name === self::IT_ADMIN_ROLE_NAME;
     }
 
     // ดูหน้าวางแผนการผลิตได้อย่างเดียว (สร้าง/แก้ไขแผนไม่ได้) หรือไม่ — ดูจากชื่อ role

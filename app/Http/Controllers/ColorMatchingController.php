@@ -66,6 +66,11 @@ class ColorMatchingController extends Controller
      */
     public static function canDelete(): bool
     {
+        // ITAdmin ผ่านทุกด่าน (08/12/2569)
+        if (\App\Services\AccessControl::isItAdmin()) {
+            return true;
+        }
+
         $account = \App\Services\AccessControl::currentAccount();
 
         return $account instanceof \App\Models\Emp

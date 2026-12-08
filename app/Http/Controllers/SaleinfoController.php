@@ -471,9 +471,32 @@ class SaleinfoController extends Controller
         $delivered = $base()->max('s.DVDate');
         $delivered = $delivered ? Carbon::parse($delivered) : null;
 
+        // มีใบสั่งซื้อแล้วแต่ยังไม่มี Lot / วันที่ส่งมอบ (เช่นใบใหม่ที่เพิ่งอนุมัติ) → เติมช่องที่ว่างจาก lastlott
+        // ของระบบเดิม แยกทีละช่อง · ใบใหม่มีค่าเมื่อไหร่ใช้ของใบใหม่ (08/12/2569 ตามที่ผู้ใช้สั่ง — ใบ HI59114)
+        $legacyUsed = false;
+        if (($lot === null || trim((string) $lot) === '') || !$delivered) {
+            $legacy = DB::table('lastlott')
+                ->whereRaw('TRIM(custno) = ?', [$custno])
+                ->whereRaw('TRIM(itemno) = ?', [$itemno])
+                ->orderByDesc('LastSend')
+                ->first(['LastLot', 'LastSend']);
+
+            if ($legacy) {
+                if (($lot === null || trim((string) $lot) === '') && trim((string) $legacy->LastLot) !== '') {
+                    $lot = trim((string) $legacy->LastLot);
+                    $legacyUsed = true;
+                }
+                if (!$delivered && $legacy->LastSend) {
+                    $delivered = Carbon::parse($legacy->LastSend);
+                    $legacyUsed = true;
+                }
+            }
+        }
+
         return response()->json([
             'found'      => true,
             'source'     => 'order',
+            'legacy'     => $legacyUsed,
             'lot'        => $lot,
             'delivered'  => $delivered ? $delivered->format('d/m/y') : null,
             'over_3_years' => self::olderThan3Years($delivered),
@@ -596,6 +619,11 @@ class SaleinfoController extends Controller
     /** ผู้ล็อกอินเป็นพนักงานแผนก IT (emp.dept = 'IT') หรือไม่ */
     private static function canEditKeyFields(): bool
     {
+        // ITAdmin ผ่านทุกด่าน (08/12/2569)
+        if (AccessControl::isItAdmin()) {
+            return true;
+        }
+
         $account = AccessControl::currentAccount();
 
         return $account instanceof Emp && strtoupper(trim((string) $account->dept)) === 'IT';

@@ -9,6 +9,7 @@ use App\Models\Emp;
  * ศูนย์รวมตรรกะสิทธิ์การใช้งาน (RBAC ระดับเมนู)
  *
  * - admin (ตาราง users / guard web) = เข้าถึงได้ทุกเมนู
+ * - พนักงาน role ITAdmin = เหมือน admin (isSuperUser, 08/12/2569)
  * - พนักงาน (ตาราง emp / guard emp) = เข้าถึงได้เฉพาะเมนูตาม role ของตน
  *
  * สิทธิ์เก็บเป็น "menu_key" (คีย์ใน config/menu.php) ส่วนการบล็อก route
@@ -34,6 +35,24 @@ class AccessControl
     public static function isAdmin(): bool
     {
         return Auth::guard('web')->check();
+    }
+
+    /** พนักงาน role ITAdmin หรือไม่ (08/12/2569) */
+    public static function isItAdmin(): bool
+    {
+        $account = self::currentAccount();
+
+        return $account instanceof Emp && $account->isItAdmin();
+    }
+
+    /**
+     * ผู้มีสิทธิ์เต็ม = admin (ตาราง users) หรือพนักงาน role ITAdmin (08/12/2569 ตามที่ผู้ใช้สั่ง)
+     * — เข้าถึงได้ทุกเมนู และผ่านทุกด่านสิทธิ์ระดับ role/แผนก (เพิ่ม/แก้ไข/ลบ)
+     * ⚠ isAdmin() ยังหมายถึง "ล็อกอินผ่านตาราง users" เท่านั้น
+     */
+    public static function isSuperUser(): bool
+    {
+        return self::isAdmin() || self::isItAdmin();
     }
 
     /** เป็นพนักงานหน้างาน (Worker) หรือไม่ */
@@ -93,7 +112,7 @@ class AccessControl
             return self::$allowedKeysCache;
         }
 
-        if (self::isAdmin()) {
+        if (self::isSuperUser()) {
             return self::$allowedKeysCache = self::allMenuKeys();
         }
 
@@ -113,7 +132,7 @@ class AccessControl
     /** ใช้กับ sidebar: เมนูนี้ควรแสดงไหม */
     public static function menuVisible(string $key): bool
     {
-        return self::isAdmin() || self::keyAllowed($key);
+        return self::isSuperUser() || self::keyAllowed($key);
     }
 
     /** namespace ของ route name (ตัด segment สุดท้าย) — ไม่มีจุด = route ที่ไม่คุมสิทธิ์ */
@@ -179,7 +198,7 @@ class AccessControl
      */
     public static function canAccessRoute(?string $routeName): bool
     {
-        if (self::isAdmin()) {
+        if (self::isSuperUser()) {
             return true;
         }
 
@@ -197,7 +216,7 @@ class AccessControl
     /** URL หน้าแรกหลัง login ตามสิทธิ์ */
     public static function homeUrl(): string
     {
-        if (self::isAdmin()) {
+        if (self::isSuperUser()) {
             return route('production.planning.index');
         }
 
