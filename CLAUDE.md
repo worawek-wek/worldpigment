@@ -1126,6 +1126,13 @@ Auth เป็นแบบ session-based; middleware `loggedin` (`app/Http/Middl
 
 **ปุ่มลบลูกค้าในตารางรายการถูกซ่อนไว้ (08/10/2569 ตามที่ผู้ใช้สั่ง)** — ครอบด้วย `@if(false)` ใน `customer/table.blade.php` (เปิดคืน: เปลี่ยนเป็น `@if(true)`) · ⚠ ซ่อนฝั่งจออย่างเดียว — `customerDelete()` ใน `customer/index.blade.php` และ route `customer/delete` ยังอยู่ ~~ยิง POST ตรงยังลบได้~~
 
+🔴 **เปลี่ยนเกณฑ์เป็น role ใหม่ 08/12/2569 ตามที่ผู้ใช้สั่ง (ผลเทสข้อ 191/192) — ข้อความ "MK Admin = role `Admin`" ด้านล่างเป็นประวัติ:**
+- **MK Admin = พนักงานแผนก MK + role ชื่อ `MK Admin`** (role id 9 — ตอนนี้ 5505 / 5797) → `CustomerController::canEditCustomerMain()` · **แก้ได้ทุกช่อง ยกเว้นเครดิต** (`term`) — สถานะเครดิต/Blacklist แสดงอย่างเดียวอยู่แล้ว · ฟอร์มได้ `data-credit-locked` → JS ปิดช่อง `term` + แถบบอก "ช่องเครดิตแก้ไขไม่ได้" · `save()` ลูกค้าเดิม + `!canEditCredit()` = คงค่า `term` เดิมเสมอ
+- **`canEditCredit()` = IT Admin เท่านั้น** (แผนก IT + role `Admin`) — ถอด MK Admin ออก · ⚠ ส่วนลด % (`cashdisc`) MK Admin ยังแก้ได้
+- **`canEditSubData()` เพิ่ม role `MK Sale Admin` ทุกคน** (id 11 — 5624 / 8147 / 5809 / 5765 / 5364) → แก้ได้เฉพาะผู้ติดต่อ + สถานที่ส่ง (โหมด `main`) · admin ตาราง `users` + role `Admin` ทุกแผนกยังได้ตามเดิม
+- ⚠ **`canEditSaved()` (role `Admin` แผนก MK) ไม่ได้แก้ — หน้า "กำหนดราคา" ยังใช้เกณฑ์เดิม** (ตอนนี้มีแค่ 9999)
+- ทดสอบ `form()` ทุก role + ด่าน 403 ผ่าน controller แล้ว (ไม่ได้ยิงขาบันทึกจริง — DB เป็น server ภายนอก) · ยังไม่ได้กดในเบราว์เซอร์
+
 🔒 **ข้อมูลลูกค้าที่บันทึกแล้ว: ห้ามลบ + แก้ได้เฉพาะ MK Admin (30/10/2569 ตามที่ผู้ใช้สั่ง)**
 - **ห้ามลบ:** `destroy()` ตอบ **403** ทุกกรณี (โค้ดลบเดิมยังอยู่ด้านล่าง แต่ไม่ถูกเรียก) ⇒ ยิง `customer/delete` ตรงก็ลบไม่ได้
 - **MK Admin = พนักงาน (guard `emp`) ที่ `emp.dept = 'MK'` และ role ชื่อ `Admin`** — `CustomerController::canEditSaved()` (public static) · ตอนนี้มีคนเดียว (5624) · ⚠ admin ตาราง `users` ไม่มีแผนก จึง**แก้ข้อมูลหลักไม่ได้**

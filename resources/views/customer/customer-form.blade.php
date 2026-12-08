@@ -28,8 +28,17 @@
 
 <form id="customer_form" class="of-form" autocomplete="off"
     @if(!$can_edit) data-readonly="{{ $can_edit_sub ? 'main' : 'all' }}" @endif
-    @if(!$can_edit && $can_edit_credit && $can_edit_sub) data-credit-editable="1" @endif>
+    @if(!$can_edit && $can_edit_credit && $can_edit_sub) data-credit-editable="1" @endif
+    {{-- MK Admin แก้ได้ทุกช่อง ยกเว้นเครดิต (08/12/2569) — JS ปิดช่อง term --}}
+    @if($can_edit && !$isNew && !$can_edit_credit) data-credit-locked="1" @endif>
     @csrf
+
+    @if($can_edit && !$isNew && !$can_edit_credit)
+        <div class="alert alert-secondary py-2 mb-3">
+            <i class="ti ti-lock me-1"></i>
+            ช่องเครดิตแก้ไขไม่ได้ — เปลี่ยนเครดิตผ่าน "ขอเปลี่ยนแปลง ข้อมูล Black List / เปลี่ยนแปลงเครดิต"
+        </div>
+    @endif
 
     @if(!$can_edit)
         {{-- ลูกค้าที่บันทึกแล้ว แก้ได้เฉพาะ MK Admin (30/10/2569) · ผู้ติดต่อ + สถานที่ส่ง แก้ได้ทุก Admin (31/10/2569)

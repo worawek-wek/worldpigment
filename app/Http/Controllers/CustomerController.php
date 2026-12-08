@@ -262,7 +262,8 @@ class CustomerController extends Controller
             'sales'     => $this->saleOptions(),
             'sale_name' => $customer ? $this->saleName($customer->sale) : null,
             // ลูกค้าที่บันทึกแล้ว แก้ได้เฉพาะ MK Admin (30/10/2569)
-            'can_edit'  => $customer === null || self::canEditSaved(),
+            // 08/12/2569: เกณฑ์เปลี่ยนเป็น role "MK Admin" (canEditCustomerMain) — แก้ได้ทุกช่อง ยกเว้นเครดิต
+            'can_edit'  => $customer === null || self::canEditCustomerMain(),
             // ผู้ติดต่อ + สถานที่ส่ง แก้ได้ทุก Admin (31/10/2569)
             'can_edit_sub' => $customer === null || self::canEditSubData(),
             // เครดิต แก้ได้ MK Admin + IT Admin (06/11/2569)
@@ -325,7 +326,7 @@ class CustomerController extends Controller
         ];
 
         // Admin ที่ไม่ใช่ MK Admin บันทึกได้เฉพาะผู้ติดต่อ + สถานที่ส่ง (31/10/2569) — ช่องอื่นถูกล็อกจึงไม่ส่งชื่อมา
-        $subOnly = $mode === 'update' && !self::canEditSaved() && self::canEditSubData();
+        $subOnly = $mode === 'update' && !self::canEditCustomerMain() && self::canEditSubData();
         if ($subOnly) {
             unset($rules['name']);
         }
@@ -366,7 +367,7 @@ class CustomerController extends Controller
         }
 
         // ลูกค้าที่บันทึกแล้ว เปลี่ยนข้อมูลได้เฉพาะ MK Admin (30/10/2569 ตามที่ผู้ใช้สั่ง)
-        if ($existing && !self::canEditSaved() && !$subOnly) {
+        if ($existing && !self::canEditCustomerMain() && !$subOnly) {
             return response()->json([
                 'status'  => 403,
                 'message' => 'ข้อมูลลูกค้าที่บันทึกแล้ว แก้ไขได้เฉพาะ MK Admin เท่านั้น',
@@ -394,6 +395,12 @@ class CustomerController extends Controller
         // เลือกจาก tb_credit_term หรือพิมพ์เอง ("อื่น ๆ", 27/10/2569) — ยาวไม่เกิน 100 ตาม validator
         // เดิม (26/10/2569) แก้ไขลูกค้าเดิมจะคงค่าเดิมเสมอ — ปลดล็อกแล้ว 06/11/2569 ตามที่ผู้ใช้สั่ง
         $term = $this->nn($request->input('term'));
+
+        // MK Admin แก้ได้ทุกช่อง ยกเว้นเครดิต (08/12/2569 ตามที่ผู้ใช้สั่ง) — ลูกค้าเดิมคงค่าเดิมเสมอ
+        // ช่องถูก disabled บนจอจึงไม่ถูกส่งมา และยิง POST ตรงก็เปลี่ยนไม่ได้
+        if ($existing && !self::canEditCredit()) {
+            $term = $existing->term;
+        }
 
         // ─── หัวข้อมูลลูกค้า ───────────────────────────────────────
         // เขียนเฉพาะคอลัมน์ที่ฟอร์มดูแล — คอลัมน์อื่น (black/blackdate/blackrem/zone/DV/flprt)
@@ -511,15 +518,26 @@ class CustomerController extends Controller
     }
 
     /**
-     * แก้ "เครดิต" (customer.term) ของลูกค้าที่บันทึกแล้วได้ (06/11/2569 ตามที่ผู้ใช้สั่ง)
-     * = MK Admin + พนักงานแผนก IT ที่มี role "Admin" (ต้องครบทั้ง 2 เงื่อนไข)
+     * MK Admin ของฐานข้อมูลลูกค้า = พนักงาน (guard emp) แผนก MK ที่มี role "MK Admin" (08/12/2569 ตามที่ผู้ใช้สั่ง)
+     * แก้ลูกค้าที่บันทึกแล้วได้ทุกช่อง ยกเว้นเครดิต (สถานะเครดิต/Blacklist แสดงอย่างเดียวอยู่แล้ว)
+     * — ต่างจาก canEditSaved() (role "Admin") ที่หน้า "กำหนดราคา" ยังใช้อยู่
+     */
+    public static function canEditCustomerMain(): bool
+    {
+        $account = AccessControl::currentAccount();
+
+        return $account instanceof Emp
+            && strtoupper(trim((string) $account->dept)) === 'MK'
+            && $account->role
+            && $account->role->name === 'MK Admin';
+    }
+
+    /**
+     * แก้ "เครดิต" (customer.term) ของลูกค้าที่บันทึกแล้วได้
+     * = พนักงานแผนก IT ที่มี role "Admin" (06/11/2569) · MK Admin ไม่ได้แล้ว (08/12/2569 ตามที่ผู้ใช้สั่ง)
      */
     public static function canEditCredit(): bool
     {
-        if (self::canEditSaved()) {
-            return true;
-        }
-
         $account = AccessControl::currentAccount();
 
         return $account instanceof Emp
@@ -531,6 +549,7 @@ class CustomerController extends Controller
     /**
      * แก้ผู้ติดต่อ + สถานที่ส่ง ของลูกค้าที่บันทึกแล้วได้ (31/10/2569)
      * = admin ตาราง users ทุกบัญชี + พนักงาน role "Admin" ทุกแผนก
+     *   + role "MK Sale Admin" ทุกคน (08/12/2569 ตามที่ผู้ใช้สั่ง) — MK Admin แก้ได้ทั้งฟอร์มอยู่แล้ว
      */
     public static function canEditSubData(): bool
     {
@@ -540,7 +559,9 @@ class CustomerController extends Controller
 
         $account = AccessControl::currentAccount();
 
-        return $account instanceof Emp && $account->role && $account->role->name === 'Admin';
+        return $account instanceof Emp
+            && $account->role
+            && in_array($account->role->name, ['Admin', 'MK Sale Admin'], true);
     }
 
     /** trim แล้วคืน null ถ้าว่าง (ตาราง legacy เก็บทั้ง '' และ NULL ปนกัน) */

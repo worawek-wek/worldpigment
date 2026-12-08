@@ -403,6 +403,10 @@
                 $cf.find('input, select, textarea').not(keep).prop('disabled', true);
                 $cf.find('[name="code"]').prop('readonly', true);
             }
+            // MK Admin แก้ได้ทุกช่อง ยกเว้นเครดิต (08/12/2569) — server คงค่าเดิมให้อยู่แล้ว
+            if ($cf.data('credit-locked')) {
+                $cf.find('[name="term"]').prop('disabled', true);
+            }
             enhanceSelects('#customerFormBody');   // ฟอร์มเพิ่งถูกใส่เข้า DOM → ยกระดับ select ในฟอร์ม
             $('#customerModalTitle').html(code
                 ? '<i class="ti ti-address-book me-1"></i>ข้อมูลลูกค้า ' + escHtml(code)
