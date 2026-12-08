@@ -177,7 +177,7 @@
                    'dterm'=>'Price Term', 'pay'=>'Term of Payment']
                 : ['title'=>'หมายเหตุ', 'resin'=>'ราคาเม็ดพลาสติก', 'valid'=>'ราคานี้มีผลวันที่', 'to'=>'ถึง',
                    'minqty'=>'จำนวนส่งมอบขั้นต่ำ', 'unit'=>'กก.', 'place'=>'สถานที่ส่งสินค้า',
-                   'dterm'=>'เทอมการส่งมอบสินค้า', 'pay'=>'เทอมการชำระเงิน'];
+                   'dterm'=>'เทอมการส่งมอบสินค้า', 'pay'=>'กำหนดชำระเงิน'];
 
             $noteRows = [];
             if ($header->resin_price_note)                     $noteRows[] = [$L['resin'], $header->resin_price_note];
