@@ -171,9 +171,21 @@ class QuotationController extends Controller
         // เครดิตของลูกค้า (customer.term เก็บ name_th ของ tb_credit_term) → หาข้อความอังกฤษ ให้ฉบับ EN (29/10/2569)
         // ค่าเดิมที่ไม่อยู่ในรายการ (เช่น "90 วัน") ไม่มีคำแปล = null → ฝั่งจอใช้ข้อความเดิม
         $term   = trim((string) $cust->term);
+
+        // 08/12/2569 ตามที่ผู้ใช้สั่ง: ค่าเดิมแบบ "N วัน" ล้วน ๆ (เช่น "90 วัน") → "เครดิต N วัน นับจากวันส่งสินค้า"
+        // แปลงเฉพาะค่าที่ส่งให้ใบเสนอราคา — ไม่แก้ customer.term · ค่าอื่น (CASH / "90 วัน IV" / WC,WH=…) คงเดิม
+        $days = null;
+        if (preg_match('/^(\d+)\s*วัน$/u', $term, $m)) {
+            $days = (int) $m[1];
+            $term = "เครดิต {$days} วัน นับจากวันส่งสินค้า";
+        }
+
         $termEn = $term !== ''
             ? DB::table('tb_credit_term')->where('name_th', $term)->value('name_en')
             : null;
+        if ($days !== null && !$termEn) {
+            $termEn = "Net {$days} days after Delivery Date";   // จำนวนวันที่ไม่มีใน tb_credit_term (เช่น 75)
+        }
 
         return response()->json([
             'found'   => true,
@@ -181,7 +193,7 @@ class QuotationController extends Controller
             // ชื่ออังกฤษเก็บจริงที่ตาราง engname (customer.nameEN แทบไม่มีข้อมูล) → อ่าน engname ก่อน แล้ว fallback nameEN
             // (19/11/2569 — แบบเดียวกับฟอร์มฐานข้อมูลลูกค้า)
             'nameEN'  => trim((string) DB::table('engname')->where('code', $code)->value('name')) ?: $cust->nameEN,
-            'term'    => $cust->term,
+            'term'    => $term,
             'term_en' => $termEn,
         ]);
     }
