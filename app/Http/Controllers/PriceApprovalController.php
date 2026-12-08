@@ -759,9 +759,10 @@ class PriceApprovalController extends Controller
         $row = [
             'weight'  => $this->numOrNull($request->input('weight')),
             'price'   => $price,
-            'price1'  => $this->numOrNull($request->input('price1')),
-            'price2'  => $this->numOrNull($request->input('price2')),
-            'price3'  => $this->numOrNull($request->input('price3')),
+            // สำเนาราคาตอนที่ขอ — เก็บ 2 ตำแหน่งเหมือนเดิม (ราคาจาก service เป็นค่าเต็มตั้งแต่ 08/12/2569)
+            'price1'  => $this->round2OrNull($request->input('price1')),
+            'price2'  => $this->round2OrNull($request->input('price2')),
+            'price3'  => $this->round2OrNull($request->input('price3')),
             'remark'  => $this->nullIfBlank($request->input('remark')),
             'costup'  => $request->boolean('costup') ? -1 : 0,
             'Appv'    => $appv ? -1 : 0,
@@ -877,6 +878,14 @@ class PriceApprovalController extends Controller
         $value = str_replace(',', '', trim((string) $value));
 
         return ($value === '' || !is_numeric($value)) ? null : (float) $value;
+    }
+
+    // numOrNull() แล้วปัด 2 ตำแหน่ง — ใช้กับสำเนาราคา 1/2/3 ที่เก็บลง appvreq (08/12/2569)
+    private function round2OrNull($value)
+    {
+        $n = $this->numOrNull($value);
+
+        return $n === null ? null : round($n, 2);
     }
 
     /**

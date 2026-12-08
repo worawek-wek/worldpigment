@@ -136,12 +136,16 @@ class ProductPriceService
             'code'       => $code,
             'base_price' => round($base, 2),
             'rule'       => $rule,
+            /* ส่งค่าเต็ม (6 ตำแหน่ง = ตัดแค่เศษ float) ไม่ปัดเป็น 2 ตำแหน่งก่อน — 08/12/2569 ตามที่ผู้ใช้สั่ง
+               จอ/รายงานปัดเป็นจำนวนเต็มครั้งเดียวจากค่านี้ (.5 ขึ้นไปปัดขึ้น) · เดิมปัด 2 ตำแหน่งที่นี่แล้วปัดเต็มอีกรอบ
+               ⇒ ค่าอย่าง 145.496 กลายเป็น 145.50 → 146 (ที่ถูกคือ 145)
+               ⚠ ที่ใช้ราคาช่อง 2 เป็นเกณฑ์ขั้นต่ำ (OrderController) ปัด 2 ตำแหน่งเองให้เกณฑ์เท่าเดิม */
             'prices'     => [
-                'price_1' => round($price1, 2),
-                'price_2' => round($price2, 2),
-                'price_3' => round($price3, 2),
-                'db_3_4'  => $db34 !== null ? round($db34, 2) : null,
-                'db_1_2'  => $db12 !== null ? round($db12, 2) : null,
+                'price_1' => round($price1, 6),
+                'price_2' => round($price2, 6),
+                'price_3' => round($price3, 6),
+                'db_3_4'  => $db34 !== null ? round($db34, 6) : null,
+                'db_1_2'  => $db12 !== null ? round($db12, 6) : null,
             ],
             'reason'     => null,
         ];

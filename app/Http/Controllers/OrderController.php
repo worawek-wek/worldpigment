@@ -623,7 +623,8 @@ class OrderController extends Controller
             $minPrice = round((float) $minRate, 2);
             $minFrom  = 'color_rate';
         } else {
-            $minPrice = $prices['price_2'] ?? null;
+            // service ส่งค่าเต็มมาแล้ว (08/12/2569) — ปัด 2 ตำแหน่งให้ตรงกับ checkPriceFloor() และเกณฑ์เดิม
+            $minPrice = isset($prices['price_2']) ? round($prices['price_2'], 2) : null;
             $minFrom  = 'price_2';
         }
 
@@ -1156,7 +1157,8 @@ class OrderController extends Controller
             $floorFrom = 'color_rate';
         } else {
             $calc      = app(ProductPriceService::class)->lookup($itemno)['prices']['price_2'] ?? null;
-            $floor     = $calc === null ? null : (float) $calc;
+            // ปัด 2 ตำแหน่งเหมือนก่อน 08/12/2569 (service ส่งค่าเต็มมาแล้ว) — เกณฑ์ต้องตรงกับที่โชว์บนจอ
+            $floor     = $calc === null ? null : round((float) $calc, 2);
             $floorFrom = 'price_2';
         }
 
