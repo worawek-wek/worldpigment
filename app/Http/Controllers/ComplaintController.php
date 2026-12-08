@@ -76,13 +76,14 @@ class ComplaintController extends Controller
         'complain' => ['label' => 'เลขที่ใบร้องเรียน', 'cols' => ['ComplainNO'], 'exact' => true],
         'ncrno'    => ['label' => 'NCRNo',            'cols' => ['NCRNo'], 'exact' => true],
         'subject'  => ['label' => 'ปัญหา',            'cols' => ['Subject']],
+        'cause'    => ['label' => 'สาเหตุ',            'cols' => ['Cause']],
         'customer' => ['label' => 'ลูกค้า (รหัส / ชื่อ)', 'cols' => ['custno', 'custname']],
         'prodno'   => ['label' => 'รหัสสินค้า',        'cols' => ['ProdNo'], 'exact' => true],
         'lotno'    => ['label' => 'LotNo',            'cols' => ['LotNo'], 'exact' => true],
     ];
 
-    /** ตัวเลือก "ทุกช่อง" = พฤติกรรมเดิม */
-    private const SEARCH_ALL_COLS = ['NCRNo', 'ComplainNO', 'Subject', 'custno', 'custname', 'ProdNo', 'LotNo'];
+    /** ตัวเลือก "ทุกช่อง" = พฤติกรรมเดิม + สาเหตุ (เพิ่ม 08/12/2569) */
+    private const SEARCH_ALL_COLS = ['NCRNo', 'ComplainNO', 'Subject', 'Cause', 'custno', 'custname', 'ProdNo', 'LotNo'];
 
     /** เงื่อนไขกรองร่วม (ตาราง + Excel) */
     private function filtered(Request $request)
