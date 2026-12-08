@@ -45,7 +45,8 @@ class SaleinfoController extends Controller
         // ฟอร์มแก้ไข: รหัสลูกค้า / ชื่อสินค้า / รหัสสินค้า แก้ได้เฉพาะแผนก IT (26/10/2569)
         $data['can_edit_keys'] = self::canEditKeyFields();
         // แก้ไขราคาที่บันทึกแล้วได้เฉพาะ MK Admin (02/11/2569) — เกณฑ์เดียวกับฐานข้อมูลลูกค้า
-        $data['can_edit_saved'] = CustomerController::canEditSaved();
+        // เพิ่ม/แก้ไขราคาได้เฉพาะพนักงานแผนก MK ที่ role = "MK Admin" (08/12/2569 ตามที่ผู้ใช้สั่ง — เดิมใช้ role Admin)
+        $data['can_edit_saved'] = CustomerController::canEditCustomerMain();
 
         return view('saleinfo.index', $data);
     }
@@ -497,6 +498,11 @@ class SaleinfoController extends Controller
      */
     public function insert(Request $request)
     {
+        // เพิ่มราคาใหม่ได้เฉพาะ MK Admin (แผนก MK + role "MK Admin") (08/12/2569) — กันยิง endpoint ตรง
+        if (!CustomerController::canEditCustomerMain()) {
+            return response()->json(['error' => 'กำหนดราคาได้เฉพาะ MK Admin'], 403);
+        }
+
         $error = $this->validateForm($request);
         if ($error) {
             return response()->json(['error' => $error], 422);
@@ -522,7 +528,8 @@ class SaleinfoController extends Controller
     public function update(Request $request)
     {
         // แก้ไขราคาที่บันทึกแล้วได้เฉพาะ MK Admin (02/11/2569) — กันยิง endpoint ตรง
-        if (!CustomerController::canEditSaved()) {
+        // 08/12/2569: เกณฑ์เปลี่ยนเป็นแผนก MK + role "MK Admin" (เดิม role Admin)
+        if (!CustomerController::canEditCustomerMain()) {
             return response()->json(['error' => 'แก้ไขราคาได้เฉพาะ MK Admin'], 403);
         }
 

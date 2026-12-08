@@ -325,12 +325,15 @@
                             ดูกลุ่มราคา
                         </button>
                         {{-- ปุ่ม "ตั้งค่าเงื่อนไขราคา" ปิดไปแล้ว — ใช้เมนู "ตั้งค่าเงื่อนไขราคา" (/price-rule) แทน 21/08/2569 --}}
+                        {{-- เพิ่มราคาใหม่ได้เฉพาะ MK Admin (แผนก MK + role "MK Admin") 08/12/2569 — server กันซ้ำใน insert() --}}
+                        @if (!empty($can_edit_saved))
                         <button class="btn btn-theme-saleinfo"
                             data-bs-toggle="modal"
                             data-bs-target="#saleinfoModal">
                             <i class="ti ti-plus me-1"></i>
                             กำหนดราคาใหม่
                         </button>
+                        @endif
                     </div>
 
                 </div>
@@ -776,7 +779,8 @@
     }
 
     // แก้ไขราคาที่บันทึกแล้วได้เฉพาะ MK Admin (02/11/2569) — server กันซ้ำใน update()
-    // ไม่ใช่ MK Admin → เปิดดูได้ แต่ทุกช่องถูกปิด + ไม่มีปุ่มบันทึก (เพิ่มราคาใหม่ยังทำได้ทุกคน)
+    // ไม่ใช่ MK Admin → เปิดดูได้ แต่ทุกช่องถูกปิด + ไม่มีปุ่มบันทึก
+    // 08/12/2569: เกณฑ์ = แผนก MK + role "MK Admin" และเพิ่มราคาใหม่ก็ได้เฉพาะ MK Admin (ซ่อนปุ่ม "กำหนดราคาใหม่")
     const SALEINFO_CAN_EDIT_SAVED = @json($can_edit_saved);
     function setSaleinfoReadonly(locked) {
         const $f = $('#form_saleinfo');
