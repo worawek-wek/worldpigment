@@ -71,15 +71,36 @@ class ComplaintController extends Controller
 
     // ───────────────────────── ตารางรายการ ─────────────────────────
 
+    /** ส่วนที่จะค้นหา (dropdown หน้ารายการ, 08/12/2569) — key = ค่าที่ส่งมาใน search_field · exact = ตรงตัว (TRIM, ไม่สนตัวพิมพ์) ไม่ใช่ LIKE */
+    public const SEARCH_FIELDS = [
+        'complain' => ['label' => 'เลขที่ใบร้องเรียน', 'cols' => ['ComplainNO'], 'exact' => true],
+        'ncrno'    => ['label' => 'NCRNo',            'cols' => ['NCRNo'], 'exact' => true],
+        'subject'  => ['label' => 'ปัญหา',            'cols' => ['Subject']],
+        'customer' => ['label' => 'ลูกค้า (รหัส / ชื่อ)', 'cols' => ['custno', 'custname']],
+        'prodno'   => ['label' => 'รหัสสินค้า',        'cols' => ['ProdNo'], 'exact' => true],
+        'lotno'    => ['label' => 'LotNo',            'cols' => ['LotNo'], 'exact' => true],
+    ];
+
+    /** ตัวเลือก "ทุกช่อง" = พฤติกรรมเดิม */
+    private const SEARCH_ALL_COLS = ['NCRNo', 'ComplainNO', 'Subject', 'custno', 'custname', 'ProdNo', 'LotNo'];
+
     /** เงื่อนไขกรองร่วม (ตาราง + Excel) */
     private function filtered(Request $request)
     {
         return DB::table('nc')
             ->when(trim((string) $request->search) !== '', function ($q) use ($request) {
-                $s = '%'.trim((string) $request->search).'%';
-                $q->where(function ($w) use ($s) {
-                    foreach (['NCRNo', 'ComplainNO', 'Subject', 'custno', 'custname', 'ProdNo', 'LotNo'] as $col) {
-                        $w->orWhere("nc.$col", 'like', $s);
+                $term = trim((string) $request->search);
+                // ค้นเฉพาะส่วนที่เลือก (08/12/2569 ตามที่ผู้ใช้สั่ง) — ค่าไม่รู้จัก/ไม่ส่ง = ทุกช่องแบบเดิม
+                $field = self::SEARCH_FIELDS[$request->search_field] ?? null;
+                $cols  = $field['cols'] ?? self::SEARCH_ALL_COLS;
+                $exact = !empty($field['exact']);   // เลขที่ใบร้องเรียน / NCRNo / รหัสสินค้า / LotNo = ตรงตัว
+                $q->where(function ($w) use ($term, $cols, $exact) {
+                    foreach ($cols as $col) {
+                        if ($exact) {
+                            $w->orWhereRaw("UPPER(TRIM(nc.$col)) = ?", [mb_strtoupper($term)]);
+                        } else {
+                            $w->orWhere("nc.$col", 'like', '%'.$term.'%');
+                        }
                     }
                 });
             })

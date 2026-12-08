@@ -27,9 +27,17 @@
                 <div class="card">
                     <div class="card-header">
                         <div class="row g-2 align-items-center">
+                            {{-- ส่วนที่จะค้นหา + ช่องค้นหา (08/12/2569 ตามที่ผู้ใช้สั่ง) — ค้นเฉพาะส่วนที่เลือก --}}
                             <div class="col-md-5">
-                                <input id="searchInput" type="text" class="form-control"
-                                    placeholder="ค้นหา เลขที่ใบร้องเรียน / NCRNo / ปัญหา / ลูกค้า / รหัสสินค้า / LotNo...">
+                                <div class="input-group">
+                                    <select id="searchField" class="form-select" style="max-width: 190px" title="ส่วนที่จะค้นหา">
+                                        @foreach(\App\Http\Controllers\ComplaintController::SEARCH_FIELDS as $key => $f)
+                                            <option value="{{ $key }}">{{ $f['label'] }}</option>
+                                        @endforeach
+                                        <option value="">ทุกช่อง</option>
+                                    </select>
+                                    <input id="searchInput" type="text" class="form-control" placeholder="คำค้นหา...">
+                                </div>
                             </div>
                             <div class="col-md-2">
                                 <select id="searchDegree" class="form-select">
@@ -152,6 +160,7 @@
                 url: "{{ route('complaint.datatable') }}",
                 data: function (d) {
                     d.search    = $('#searchInput').val();
+                    d.search_field = $('#searchField').val();
                     d.degree    = $('#searchDegree').val();
                     d.offspec   = $('#searchOffspec').val();
                     d.date_from = $('#searchDateFrom').val();
@@ -189,8 +198,14 @@
         searchTimer = setTimeout(function () { oTable.draw(); }, 400);
     });
     $(document).on('change', '#searchDegree, #searchOffspec', function () { oTable.draw(); });
+    // เปลี่ยนส่วนที่ค้นหา: มีคำค้นอยู่ = ค้นใหม่ทันที · ไม่มี = รอพิมพ์
+    $(document).on('change', '#searchField', function () {
+        if ($.trim($('#searchInput').val()) !== '') oTable.draw();
+        $('#searchInput').trigger('focus');
+    });
     $(document).on('click', '#btn_reset', function () {
         $('#searchInput').val('');
+        $('#searchField').prop('selectedIndex', 0);
         $('#searchDegree, #searchOffspec').val('');
         document.querySelectorAll('.nc-filter-date').forEach(function (el) { if (el._flatpickr) el._flatpickr.clear(); });
         oTable.draw();
