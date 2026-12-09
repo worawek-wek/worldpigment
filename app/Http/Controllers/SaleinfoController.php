@@ -507,7 +507,39 @@ class SaleinfoController extends Controller
      * วันที่ส่งมอบล่าสุดเก่ากว่า 3 ปีไหม — เทียบเฉพาะ "วันที่" ไม่คิดเวลา (07/12/2569 ตามที่ผู้ใช้สั่ง)
      * เส้นแบ่ง = วันนี้ย้อนหลัง 3 ปี · ส่งมอบตรงวันเส้นแบ่งพอดี = ไม่เกิน · ไม่มีวันส่งมอบ = false
      */
-    private static function olderThan3Years(?Carbon $date): bool
+    /**
+     * วันที่ส่งมอบล่าสุดของคู่ ลูกค้า + สินค้า — กติกาเดียวกับกล่อง "สั่งซื้อล่าสุด" ใน lastOrder()
+     * MAX(suborder.DVDate) ของใบสั่งซื้อ · ไม่มี → lastlott.LastSend ของระบบเดิม (legacy = true)
+     * ใช้ร่วมกับแถบเตือน Match เกิน 3 ปีในฟอร์มใบสั่งซื้อ (09/12/2569 ตามที่ผู้ใช้สั่ง)
+     */
+    public static function lastDelivery(string $custno, string $itemno): array
+    {
+        $custno = trim($custno);
+        $itemno = trim($itemno);
+        if ($custno === '' || $itemno === '') {
+            return ['date' => null, 'legacy' => false];
+        }
+
+        $dv = DB::table('suborder as s')
+            ->join('morder as m', 'm.Orderno', '=', 's.Orderno')
+            ->where('m.Custno', $custno)
+            ->where('s.Itemno', $itemno)
+            ->max('s.DVDate');
+        if ($dv) {
+            return ['date' => Carbon::parse($dv), 'legacy' => false];
+        }
+
+        $sent = DB::table('lastlott')
+            ->whereRaw('TRIM(custno) = ?', [$custno])
+            ->whereRaw('TRIM(itemno) = ?', [$itemno])
+            ->max('LastSend');
+
+        return $sent
+            ? ['date' => Carbon::parse($sent), 'legacy' => true]
+            : ['date' => null, 'legacy' => false];
+    }
+
+    public static function olderThan3Years(?Carbon $date): bool
     {
         if (!$date) {
             return false;

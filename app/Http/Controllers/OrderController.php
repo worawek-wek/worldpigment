@@ -755,16 +755,15 @@ class OrderController extends Controller
              - นับเฉพาะใบที่วันที่ก่อนหน้าวันนั้น และไม่ใช่ใบที่เปิดอยู่ (orderno)
              - เกิน 3 ปีนับย้อนจากวันนั้น
            ยังไม่ระบุลูกค้า = ยังตัดสินไม่ได้ ไม่ขึ้นเตือน */
-        $refDate = Carbon::parse($this->parseDateTime($request->query('mdate')) ?? now());
         $orderno = trim((string) $request->query('orderno', ''));
 
-        $lastDate = $custno === '' ? null : DB::table('suborder')
-            ->join('morder', 'morder.Orderno', '=', 'suborder.Orderno')
-            ->where('suborder.Itemno', $itemno)
-            ->where('morder.Custno', $custno)
-            ->when($orderno !== '', fn ($q) => $q->where('morder.Orderno', '<>', $orderno))
-            ->where('morder.Mdate', '<', $refDate->format('Y-m-d H:i:s'))
-            ->max('morder.Mdate');
+        /* 🔴 เปลี่ยน 09/12/2569 ตามที่ผู้ใช้สั่ง: ใช้เงื่อนไขเดียวกับกล่อง "สั่งซื้อล่าสุด" หน้ากำหนดราคา
+             วันที่เทียบ = วันที่ลูกค้าได้รับล่าสุด (suborder.DVDate) ไม่มี → lastlott.LastSend
+             นับย้อนจากวันนี้ · เทียบเฉพาะวันที่ · ไม่มีประวัติ = ไม่เตือน
+           (เดิม: MAX(morder.Mdate) ของใบก่อนหน้า นับจากวันที่ของใบที่เปิดอยู่ · ไม่มีประวัติ = เตือน) */
+        $delivery = $custno === '' ? ['date' => null, 'legacy' => false]
+            : SaleinfoController::lastDelivery($custno, $itemno);
+        $lastDate = $delivery['date'];
 
         /* เตือนรหัสสินค้าที่ไม่มีใน "กำหนดราคา" (uprice) — 31/10/2569 ตามที่ผู้ใช้สั่ง
              no_price = มีราคาของลูกค้ารายอื่น แต่ไม่มีของลูกค้ารายนี้
@@ -791,10 +790,14 @@ class OrderController extends Controller
             'itemno'          => $itemno,
             'prodname'        => $prodname,
             'remark'          => $remark !== '' ? $remark : null,
-            'last_order_date' => $lastDate,
-            // ลูกค้ารายนี้สั่งเบอร์นี้ครั้งล่าสุดเกิน 3 ปี (หรือไม่เคยสั่งเลย) → ต้อง Match ใหม่
+            'last_order_date' => $lastDate ? $lastDate->format('Y-m-d') : null,
+            // วันที่ส่งมอบล่าสุด d/m/y + มาจากระบบเดิมไหม (09/12/2569)
+            'last_delivered'  => $lastDate ? $lastDate->format('d/m/y') : null,
+            'legacy'          => $delivery['legacy'],
+            // ส่งมอบครั้งล่าสุดเกิน 3 ปี หรือไม่มีประวัติเลย → ต้อง Match ใหม่
+            // (ไม่มีประวัติ = เตือนด้วย — ผู้ใช้สั่ง 09/12/2569 · ยังไม่ระบุลูกค้า = ไม่เตือน)
             'need_match'      => $custno !== ''
-                && (!$lastDate || Carbon::parse($lastDate)->lt($refDate->copy()->subYears(3))),
+                && (!$lastDate || SaleinfoController::olderThan3Years($lastDate)),
         ]);
     }
 

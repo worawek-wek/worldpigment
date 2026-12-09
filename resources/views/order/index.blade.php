@@ -1992,11 +1992,15 @@
     }
 
     // แถบแดง "สีที่สั่งซื้อล่าสุดเกิน 3 ปี จะต้อง Match ใหม่"
+    // ข้อความวันที่ส่งมอบล่าสุด — เกณฑ์เดียวกับหน้ากำหนดราคา (09/12/2569)
+    function matchDeliveredText(res){
+        if (!res || !res.last_delivered) return 'ไม่พบประวัติการสั่งซื้อของลูกค้ารายนี้';
+        return 'ส่งมอบล่าสุด ' + res.last_delivered + (res.legacy ? ' (ข้อมูลจากระบบเดิม)' : '');
+    }
+
     function showMatchWarning(res){
         if (res && res.need_match){
-            $('#o_match_detail').text(res.last_order_date
-                ? 'เบอร์ ' + res.itemno + ' — สั่งครั้งล่าสุด ' + fmtDate(res.last_order_date, true)
-                : 'เบอร์ ' + res.itemno + ' — ลูกค้ารายนี้ไม่เคยสั่งซื้อ');
+            $('#o_match_detail').text('เบอร์ ' + res.itemno + ' — ' + matchDeliveredText(res));
             $('#o_match_warn').removeClass('d-none');
         } else {
             $('#o_match_warn').addClass('d-none');
@@ -2370,9 +2374,7 @@
                 .done(function(res){
                     results[code] = res;
                     if (!res || res.need_match){
-                        lines.push(code + ' — ' + (res && res.last_order_date
-                            ? 'สั่งครั้งล่าสุด ' + fmtDate(res.last_order_date, true)
-                            : 'ลูกค้ารายนี้ไม่เคยสั่งซื้อ'));
+                        lines.push(code + ' — ' + matchDeliveredText(res));
                     }
                     if (res && ITEM_WARN_TEXT[res.price_warn]){
                         priceLines.push(code + ' — ' + ITEM_WARN_TEXT[res.price_warn]);
