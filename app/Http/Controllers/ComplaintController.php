@@ -22,7 +22,7 @@ class ComplaintController extends Controller
     /**
      * คอลัมน์ข้อความของ nc ที่ฟอร์มเขียน => ความยาวสูงสุด (schema จริง)
      * ฟอร์มตามผัง Access (26/11/2569) — คอลัมน์ที่ไม่อยู่ในฟอร์ม (Dept/shall/CorrBY/ProtBy/SubjectGRP/
-     * CauseTypeRem/CauseDate/FollowUp/ProdAlert/CloseDate) store() ไม่แตะ
+     * CauseTypeRem/FollowUp) store() ไม่แตะ · CauseDate/CloseDate/ProdAlert เขียนแล้ว (10/12/2569)
      */
     private const TEXT_COLUMNS = [
         'NCRNo'      => 15,
@@ -125,6 +125,7 @@ class ComplaintController extends Controller
                 'nc.id', 'nc.NCRDate', 'nc.ComplainNO', 'nc.custno', 'nc.custname', 'nc.ProdNo', 'nc.LotNo',
                 'nc.Subject', 'nc.degree', 'nc.NCRNo', 'nc.CauseType', 'nc.Cause', 'nc.Correct',
                 'nc.Protect', 'nc.OffSpec', 'result.rem as degree_name',
+                'nc.CauseDate', 'nc.CloseDate', 'nc.ProdAlert', // 10/12/2569
             ]);
         // ไม่ hard-code orderBy — ลำดับเริ่มต้น (วันที่รับเรื่อง ใหม่→เก่า) ตั้งใน DataTables ฝั่งจอ
 
@@ -156,6 +157,10 @@ class ComplaintController extends Controller
             ->editColumn('Cause', fn ($r) => $text($r->Cause))
             ->editColumn('Correct', fn ($r) => $text($r->Correct))
             ->editColumn('Protect', fn ($r) => $text($r->Protect))
+            // วันที่สรุปสาเหตุ / วันที่ปิดประเด็น / แจ้งเตือนการผลิต (10/12/2569 ตามที่ผู้ใช้สั่ง)
+            ->editColumn('CauseDate', fn ($r) => $this->fmtDate($r->CauseDate) ?: '-')
+            ->editColumn('CloseDate', fn ($r) => $this->fmtDate($r->CloseDate) ?: '-')
+            ->editColumn('ProdAlert', fn ($r) => $r->ProdAlert ? '<span class="badge bg-label-danger">แจ้งเตือน</span>' : '-')
             ->addColumn('btnaction', fn ($r) => '<div class="d-flex justify-content-center gap-1">
                     <button type="button" class="btn btn-sm btn-icon btn-warning btn_edit" data-id="'.$r->id.'" title="แก้ไข"><i class="ti ti-pencil ti-sm"></i></button>
                 </div>')
@@ -163,7 +168,7 @@ class ComplaintController extends Controller
             // <button type="button" class="btn btn-sm btn-icon btn-danger btn_delete" data-id="ID" title="ลบ"><i class="ti ti-trash ti-sm"></i></button>
             ->orderColumn('customer', 'nc.custname $1')
             ->orderColumn('degree_label', 'nc.degree $1')
-            ->rawColumns(['customer', 'Subject', 'degree_label', 'NCRNo', 'CauseType', 'Cause', 'Correct', 'Protect', 'btnaction'])
+            ->rawColumns(['customer', 'Subject', 'degree_label', 'NCRNo', 'CauseType', 'Cause', 'Correct', 'Protect', 'ProdAlert', 'btnaction'])
             ->make(true);
     }
 
@@ -336,6 +341,21 @@ class ComplaintController extends Controller
         $data['QTY']       = $request->QTY === null || $request->QTY === '' ? null : round((float) $request->QTY, 2);
         $data['OffSpec']   = $request->has('OffSpec') ? 1 : 0;
 
+        // วันที่สรุปสาเหตุ / วันที่ปิดประเด็น / แจ้งเตือนการผลิต (10/12/2569) — ว่าง = null · รูปแบบผิด = 422
+        foreach (['CauseDate' => 'วันที่สรุปสาเหตุ', 'CloseDate' => 'วันที่ปิดประเด็น'] as $col => $label) {
+            $raw = trim((string) $request->input($col));
+            if ($raw === '') {
+                $data[$col] = null;
+                continue;
+            }
+            $parsed = $this->parseDate($raw);
+            if (!$parsed) {
+                return response()->json(['status' => 422, 'message' => "รูปแบบ{$label}ไม่ถูกต้อง"]);
+            }
+            $data[$col] = $parsed;
+        }
+        $data['ProdAlert'] = $request->has('ProdAlert') ? 1 : 0;
+
         // NCR No. ห้ามซ้ำ — ตรวจเฉพาะเลขจริง และเฉพาะตอนเพิ่มใหม่/เปลี่ยนเลข (ข้อมูลเดิมซ้ำอยู่ 9 เลข)
         $newNo = $data['NCRNo'];
         $oldNo = $nc ? trim((string) $nc->NCRNo) : null;
@@ -479,26 +499,30 @@ class ComplaintController extends Controller
 
         $cols = [
             // [หัวคอลัมน์ (ป้ายเดียวกับฟอร์ม), ค่า, รูปแบบ num|wrap]
-            ['เลขที่ใบร้องเรียน',   fn ($r) => $r->ComplainNO],
+            // เรียงตามฟอร์ม (10/12/2569 ตามที่ผู้ใช้สั่ง) — ส่วนบน 1–19 แล้วต่อด้วยส่วนที่แก้ไข
             ['วันที่ออก NCR',      fn ($r) => $this->fmtDate($r->NCRDate)],
+            ['เลขที่ใบร้องเรียน',   fn ($r) => $r->ComplainNO],
             ['รหัสลูกค้า',         fn ($r) => $r->custno],
             ['ชื่อลูกค้า',          fn ($r) => $r->custname],
             ['รหัสสินค้า',         fn ($r) => $r->ProdNo],
             ['LotNo',            fn ($r) => $r->LotNo],
             ['น้ำหนัก (กก.)',      fn ($r) => $r->QTY === null ? null : (float) $r->QTY, 'num'],
+            ['แจ้งเตือนการผลิต',    fn ($r) => $r->ProdAlert ? '✓' : ''],
             ['ปัญหา',             fn ($r) => $r->Subject, 'wrap'],
-            ['ผล',                fn ($r) => $r->degree ? $r->degree.' = '.($r->degree_name ?? '') : ''],
+            ['ผลการตรวจสอบ',       fn ($r) => $r->degree ? $r->degree.' = '.($r->degree_name ?? '') : ''],
             ['Off Spec',         fn ($r) => $r->OffSpec ? '✓' : ''],
             ['NCRNo',            fn ($r) => Nc::isRealNcrNo($r->NCRNo) ? $r->NCRNo : '-'],
             ['สรุปสาเหตุ',         fn ($r) => $r->CauseType],
+            ['วันที่สรุปสาเหตุ',     fn ($r) => $this->fmtDate($r->CauseDate)],
             ['สาเหตุ',            fn ($r) => $r->Cause, 'wrap'],
             ['วิธีแก้ไข',          fn ($r) => $r->Correct, 'wrap'],
             ['วิธีป้องกัน',         fn ($r) => $r->Protect, 'wrap'],
-            ['ความเห็น ผู้บริหาร',  fn ($r) => $r->MGRcomment, 'wrap'],
-            // ส่วนที่แก้ไข (treat) — ไม่มีแถว = ว่าง
+            ['การติดตามผล + ความเห็น ผู้บริหาร', fn ($r) => $r->MGRcomment, 'wrap'],
+            ['วันที่ปิดประเด็น',     fn ($r) => $this->fmtDate($r->CloseDate)],
+            // ส่วนที่แก้ไข (treat) — ไม่มีแถว = ว่าง · เลขที่ใบ Damage ซ่อนบนฟอร์มแต่ยังออกใน Excel (ไว้หน้าค่าเสียหาย ตามตำแหน่งในฟอร์ม)
             ['เลขที่ใบแก้ไข',       fn ($r) => $r->t_no],
-            ['รายละเอียดแก้ไข',     fn ($r) => $r->t_detail, 'wrap'],
             ['น้ำหนักแก้ไข (กก.)',   fn ($r) => $r->t_kg === null ? null : (float) $r->t_kg, 'num'],
+            ['รายละเอียดแก้ไข',     fn ($r) => $r->t_detail, 'wrap'],
             ['ค่าวัตถุดิบ',         fn ($r) => $r->t_raw === null ? null : (float) $r->t_raw, 'num'],
             ['ค่า process',        fn ($r) => $r->t_process === null ? null : (float) $r->t_process, 'num'],
             ['ค่า QC',             fn ($r) => $r->t_qc === null ? null : (float) $r->t_qc, 'num'],

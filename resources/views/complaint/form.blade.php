@@ -14,24 +14,68 @@
     @csrf
     <input type="hidden" name="id" value="{{ $nc?->id }}">
 
-    {{-- แถว 1: NCRNo · วันที่ออก NCR · ปัญหา --}}
+    {{-- ส่วนบน (nc) — เรียงลำดับใหม่ 10/12/2569 ตามที่ผู้ใช้สั่ง (1–19):
+         วันที่ออก NCR · เลขที่ใบร้องเรียน · รหัสลูกค้า · ชื่อลูกค้า · รหัสสินค้า · LotNo · น้ำหนัก · แจ้งเตือนการผลิต ·
+         ปัญหา · ผลการตรวจสอบ · Off Spec · NCRNo · สรุปสาเหตุ · วันที่สรุปสาเหตุ · สาเหตุ · วิธีแก้ไข · วิธีป้องกัน ·
+         การติดตามผล + ความเห็น ผู้บริหาร · วันที่ปิดประเด็น — id/name ทุกช่องคงเดิม JS ไม่ได้แก้ --}}
+
+    {{-- แถว 1: วันที่ออก NCR · เลขที่ใบร้องเรียน · รหัสลูกค้า · ชื่อลูกค้า --}}
     <div class="row gx-2 gy-2">
-        <div class="col-md-2">
-            <label class="form-label">NCRNo</label>
-            <input type="text" class="form-control" name="NCRNo" id="nc_ncrno" maxlength="15" value="{{ $ncrNo }}">
-        </div>
         <div class="col-md-2">
             <label class="form-label">วันที่ออก NCR <span class="text-danger">*</span></label>
             <input type="text" class="form-control nc-datepicker" name="NCRDate" autocomplete="off"
                 value="{{ $nc ? $d($nc->NCRDate) : date('d/m/y') }}">
         </div>
-        <div class="col-md-8">
+        <div class="col-md-2">
+            <label class="form-label">เลขที่ ใบร้องเรียน</label>
+            <input type="text" class="form-control" name="ComplainNO" maxlength="10" value="{{ $v('ComplainNO') }}">
+        </div>
+        {{-- พิมพ์รหัสหรือชื่อ → รายการแนะนำ (.nc-suggest สร้างโดย JS ใน complaint/index) --}}
+        <div class="col-md-2 position-relative">
+            <label class="form-label">รหัสลูกค้า</label>
+            <input type="text" class="form-control" name="custno" id="nc_custno" maxlength="5" autocomplete="off" value="{{ $v('custno') }}">
+            <div class="invalid-feedback" id="nc_cust_msg">ไม่พบรหัสลูกค้านี้</div>
+        </div>
+        <div class="col-md-6 position-relative">
+            <label class="form-label">ชื่อลูกค้า</label>
+            <input type="text" class="form-control" name="custname" id="nc_custname" maxlength="50"
+                autocomplete="off" value="{{ $v('custname') }}">
+        </div>
+    </div>
+
+    {{-- แถว 2: รหัสสินค้า · LotNo · น้ำหนัก · แจ้งเตือนการผลิต --}}
+    <div class="row gx-2 gy-2 mt-0">
+        {{-- พิมพ์รหัส → รายการแนะนำ (uprice) --}}
+        <div class="col-md-3 position-relative">
+            <label class="form-label">รหัสสินค้า</label>
+            <input type="text" class="form-control" name="ProdNo" id="nc_prodno" maxlength="30" autocomplete="off" value="{{ $v('ProdNo') }}">
+            {{-- ชื่อสินค้าใต้ช่อง เอาออกแล้ว (06/12/2569 ตามที่ผู้ใช้สั่ง) — เปิดคืน: ปลดคอมเมนต์ + ลบ return บรรทัดแรกของ ncProdName() ใน complaint/index
+            <div class="form-text nc-prod-name" id="nc_prod_name">{{ $prodName }}</div> --}}
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">LotNo</label>
+            <input type="text" class="form-control" name="LotNo" maxlength="50" value="{{ $v('LotNo') }}">
+        </div>
+        <div class="col-md-2">
+            <label class="form-label">น้ำหนัก (กก.)</label>
+            <input type="text" class="form-control js-comma text-end" name="QTY" value="{{ $num($v('QTY')) }}">
+        </div>
+        {{-- แจ้งเตือนการผลิต (ProdAlert) — 10/12/2569 --}}
+        <div class="col-md-2 text-center">
+            <label class="form-label" for="nc_prodalert">แจ้งเตือนการผลิต</label>
+            <div class="form-check d-flex justify-content-center mt-1">
+                <input class="form-check-input" type="checkbox" name="ProdAlert" value="1" id="nc_prodalert" {{ $v('ProdAlert') ? 'checked' : '' }}>
+            </div>
+        </div>
+    </div>
+
+    {{-- แถว 3: ปัญหา (เต็มบรรทัด — 10/12/2569 ตามที่ผู้ใช้สั่ง) · แถวถัดไป: ผลการตรวจสอบ · Off Spec · NCRNo --}}
+    <div class="row gx-2 gy-2 mt-0">
+        <div class="col-12">
             <label class="form-label">ปัญหา</label>
             <input type="text" class="form-control" name="Subject" maxlength="200" value="{{ $v('Subject') }}">
         </div>
     </div>
-
-    {{-- แถว 2: ผล · Off Spec · รหัสลูกค้า · ชื่อลูกค้า · เลขที่ใบร้องเรียน --}}
     <div class="row gx-2 gy-2 mt-0">
         <div class="col-md-2">
             <label class="form-label">ผลการตรวจสอบ</label>
@@ -48,43 +92,14 @@
                 <input class="form-check-input" type="checkbox" name="OffSpec" value="1" id="nc_offspec" {{ $v('OffSpec') ? 'checked' : '' }}>
             </div>
         </div>
-        {{-- พิมพ์รหัสหรือชื่อ → รายการแนะนำ (.nc-suggest สร้างโดย JS ใน complaint/index) --}}
-        <div class="col-md-2 position-relative">
-            <label class="form-label">รหัสลูกค้า</label>
-            <input type="text" class="form-control" name="custno" id="nc_custno" maxlength="5" autocomplete="off" value="{{ $v('custno') }}">
-            <div class="invalid-feedback" id="nc_cust_msg">ไม่พบรหัสลูกค้านี้</div>
-        </div>
-        <div class="col-md-4 position-relative">
-            <label class="form-label">ชื่อลูกค้า</label>
-            <input type="text" class="form-control" name="custname" id="nc_custname" maxlength="50"
-                autocomplete="off" value="{{ $v('custname') }}">
-        </div>
-        <div class="col-md-3">
-            <label class="form-label">เลขที่ ใบร้องเรียน</label>
-            <input type="text" class="form-control" name="ComplainNO" maxlength="10" value="{{ $v('ComplainNO') }}">
-        </div>
-    </div>
-
-    {{-- แถว 3: รหัสสินค้า · LotNo · น้ำหนัก · สรุปสาเหตุ --}}
-    <div class="row gx-2 gy-2 mt-0">
-        {{-- พิมพ์รหัส → รายการแนะนำ (uprice) · ชื่อสินค้าใต้ช่อง = แสดงอย่างเดียว ไม่บันทึก --}}
-        <div class="col-md-3 position-relative">
-            <label class="form-label">รหัสสินค้า</label>
-            <input type="text" class="form-control" name="ProdNo" id="nc_prodno" maxlength="30" autocomplete="off" value="{{ $v('ProdNo') }}">
-            {{-- ชื่อสินค้าใต้ช่อง เอาออกแล้ว (06/12/2569 ตามที่ผู้ใช้สั่ง) — เปิดคืน: ปลดคอมเมนต์ + ลบ return บรรทัดแรกของ ncProdName() ใน complaint/index
-            <div class="form-text nc-prod-name" id="nc_prod_name">{{ $prodName }}</div> --}}
-        </div>
-        <div class="col-md-3">
-            <label class="form-label">LotNo</label>
-            <input type="text" class="form-control" name="LotNo" maxlength="50" value="{{ $v('LotNo') }}">
-        </div>
         <div class="col-md-2">
-            <label class="form-label">น้ำหนัก (กก.)</label>
-            <input type="text" class="form-control js-comma text-end" name="QTY" value="{{ $num($v('QTY')) }}">
+            <label class="form-label">NCRNo</label>
+            <input type="text" class="form-control" name="NCRNo" id="nc_ncrno" maxlength="15" value="{{ $ncrNo }}">
         </div>
+        {{-- สรุปสาเหตุ · วันที่สรุปสาเหตุ อยู่บรรทัดเดียวกับ ผล · Off Spec · NCRNo (10/12/2569 ตามที่ผู้ใช้สั่ง) --}}
         {{-- สรุปสาเหตุ: เลือกจากรายการ (master tb_complaint_cause — เมนูสรุปสาเหตุ, 06/12/2569) หรือพิมพ์เองได้ — 27/11/2569
              คลิก/พิมพ์ → รายการ .nc-suggest ใต้ช่อง (JS ใน complaint/index) · เก็บข้อความตามที่อยู่ในช่อง (varchar 100) --}}
-        <div class="col-md-4 position-relative">
+        <div class="col-md-5 position-relative">
             <label class="form-label">สรุปสาเหตุ</label>
             <div class="input-group">
                 <input type="text" class="form-control" name="CauseType" id="nc_causetype" maxlength="100" autocomplete="off"
@@ -96,8 +111,13 @@
             </div>
             <div class="form-text">เลือกจากรายการ หรือพิมพ์เพิ่มต่อท้ายได้</div>
         </div>
+        <div class="col-md-2">
+            <label class="form-label">วันที่สรุปสาเหตุ</label>
+            <input type="text" class="form-control nc-datepicker" name="CauseDate" autocomplete="off" value="{{ $d($v('CauseDate')) }}">
+        </div>
     </div>
 
+    {{-- แถว 5: สาเหตุ · วิธีแก้ไข · วิธีป้องกัน · การติดตามผล + ความเห็น ผู้บริหาร · วันที่ปิดประเด็น --}}
     <div class="row gx-2 gy-2 mt-0">
         <div class="col-12">
             <label class="form-label">สาเหตุ</label>
@@ -111,9 +131,13 @@
             <label class="form-label">วิธีป้องกัน</label>
             <input type="text" class="form-control" name="Protect" maxlength="200" value="{{ $v('Protect') }}">
         </div>
-        <div class="col-12">
+        <div class="col-md-10">{{-- บรรทัดเดียวกับวันที่ปิดประเด็น (10/12/2569 ตามที่ผู้ใช้สั่ง) --}}
             <label class="form-label">การติดตามผล + ความเห็น ผู้บริหาร</label>
             <textarea class="form-control nc-mgr" name="MGRcomment" rows="3" maxlength="200">{{ $v('MGRcomment') }}</textarea>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label">วันที่ปิดประเด็น</label>
+            <input type="text" class="form-control nc-datepicker" name="CloseDate" autocomplete="off" value="{{ $d($v('CloseDate')) }}">
         </div>
     </div>
 
@@ -122,8 +146,9 @@
         <div class="nc-sub-head">ส่วนที่แก้ไข <small class="fw-normal">— บันทึกได้เมื่อมี NCRNo แล้ว</small></div>
         {{-- ป้ายตาม comment ของคอลัมน์ในตาราง treat + เพิ่มช่องที่เดิมไม่อยู่บนฟอร์ม (06/12/2569 ตามที่ผู้ใช้สั่ง)
              DamageNo / damageCOST อยู่แถวล่างสุด --}}
+        {{-- 10/12/2569 ตามที่ผู้ใช้สั่ง: ซ่อน NCRNo (element ยังอยู่ — JS ใน complaint/index sync ค่าให้) · เรียง เลขที่ใบแก้ไข · น้ำหนักแก้ไข · รายละเอียดแก้ไข --}}
         <div class="row gx-2 gy-2">
-            <div class="col-md-2">
+            <div class="col-md-2 d-none">
                 <label class="form-label">NCRNo</label>
                 <input type="text" class="form-control bg-light" id="nc_sub_ncrno" value="{{ $ncrNo }}" readonly tabindex="-1">
             </div>
@@ -131,13 +156,13 @@
                 <label class="form-label">เลขที่ใบแก้ไข</label>
                 <input type="text" class="form-control" name="TreatNo" maxlength="15" value="{{ $t('TreatNo') }}">
             </div>
-            <div class="col-md-4">
-                <label class="form-label">รายละเอียดแก้ไข</label>
-                <input type="text" class="form-control" name="TreatDetail" maxlength="30" value="{{ $t('TreatDetail') }}">
-            </div>
             <div class="col-md-3">
                 <label class="form-label">น้ำหนักแก้ไข (กก.)</label>
                 <input type="text" class="form-control js-comma text-end" name="TreatKG" value="{{ $num($t('TreatKG')) }}">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">รายละเอียดแก้ไข</label>
+                <input type="text" class="form-control" name="TreatDetail" maxlength="30" value="{{ $t('TreatDetail') }}">
             </div>
         </div>
         <div class="row row-cols-2 row-cols-md-5 gx-2 gy-2 mt-0">
@@ -164,7 +189,7 @@
         </div>
         {{-- DamageNo / damageCOST (ไม่มี comment ในตาราง — ตั้งชื่อเอง, ผู้ใช้สั่งเพิ่ม 06/12/2569) · damageCOST เป็น INT --}}
         <div class="row gx-2 gy-2 mt-0">
-            <div class="col-md-3">
+            <div class="col-md-3 d-none">{{-- ซ่อน (10/12/2569 ตามที่ผู้ใช้สั่ง) — ค่ายังถูกส่งไปกับฟอร์ม ข้อมูลเดิมไม่หาย --}}
                 <label class="form-label">เลขที่ใบ Damage</label>
                 <input type="text" class="form-control" name="DamageNo" maxlength="15" value="{{ $t('DamageNo') }}">
             </div>

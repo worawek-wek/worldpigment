@@ -85,6 +85,9 @@
                                     <th>สาเหตุ</th>
                                     <th>วิธีแก้ไข</th>
                                     <th>วิธีป้องกัน</th>
+                                    <th class="text-center">วันที่สรุปสาเหตุ</th>
+                                    <th class="text-center">วันที่ปิดประเด็น</th>
+                                    <th class="text-center">แจ้งเตือนการผลิต</th>
                                 </tr>
                             </thead>
                         </table>
@@ -182,6 +185,10 @@
                 { data: 'Cause', name: 'nc.Cause', orderable: false },
                 { data: 'Correct', name: 'nc.Correct', orderable: false },
                 { data: 'Protect', name: 'nc.Protect', orderable: false },
+                // 10/12/2569 ตามที่ผู้ใช้สั่ง
+                { className: 'text-center text-nowrap', data: 'CauseDate', name: 'nc.CauseDate' },
+                { className: 'text-center text-nowrap', data: 'CloseDate', name: 'nc.CloseDate' },
+                { className: 'text-center', data: 'ProdAlert', name: 'nc.ProdAlert' },
             ],
             order: [[1, 'desc']],
         });
