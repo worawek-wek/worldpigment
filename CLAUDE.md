@@ -1025,6 +1025,8 @@ Auth เป็นแบบ session-based; middleware `loggedin` (`app/Http/Middl
 - **บังคับทั้งขาอนุมัติและขายกเลิกอนุมัติ** (เป็นการแก้สถานะเอกสารเหมือนกัน แม้ UI ยังเข้าไม่ถึงขายกเลิก)
 - Swal ตัวนี้ตั้ง `target: #orderApprovalModal` + `heightAuto:false` — ไม่งั้น focus trap ของ Bootstrap modal ดึงโฟกัสกลับ พิมพ์รหัสไม่ได้ (แพทเทิร์นเดียวกับ Swal ที่มี input ในฟอร์ม MK)
 
+🔒 **ใบ HM / CM / WM ต้องเข้า "โหมดอนุมัติ" ก่อน (10/12/2569 ตามที่ผู้ใช้สั่ง — แบบเดียวกับฟอร์ม MK ขออนุมัติราคาพิเศษ):** ตัดสินจาก 2 ตัวอักษรหน้าเลขที่ (`OrderApprovalController::MD_ORDER_TYPES` / `needsMdMode()`) · แถบเหลือง `#oa_mdBar` ใน `order/order-approval.blade.php` (แสดงเฉพาะใบเหล่านี้) กรอกรหัส → `POST order/order-approval/unlock` → session **`order_approval_md_until`** 30 นาที (แยกจาก session ของฟอร์ม MK) · ปุ่ม "ออกจากโหมด" = `/lock` · `GET /md-state` · **รหัส = `config('order.md_password')` ตัวเดียวกับฟอร์ม MK** · `record()` แนบ `md_required` / `md_unlocked` → `oaSyncApproveBox()` ปิด checkbox "อนุมัติ" จนกว่าจะเข้าโหมด · **ด่าน server:** `approve()` ไม่อยู่ในโหมด = 422 + `md_locked:true` (ก่อนด่านรหัสพนักงาน — **ยังต้องกรอกรหัสพนักงานใน Swal เหมือนเดิม**) · ใบประเภทอื่นไม่เปลี่ยน · ทดสอบด่านทั้งหมดผ่าน controller แล้ว (ไม่ได้อนุมัติจริง) · ยังไม่ได้กดในเบราว์เซอร์
+
 ⚠ **ความเสี่ยงที่ยังค้างอยู่** (เหมือน `POST order/save`): route นี้ป้องกันแค่ `auth` + สิทธิ์ `order read` จาก `config/menu.php` — **ไม่มีสิทธิ์แยกสำหรับการอนุมัติ** (รหัสพนักงานด้านบนเป็นด่านเดียว ซึ่งใครรู้รหัสของคนอื่นก็กดแทนได้) และ **ไม่มี audit trail ว่าใครกด** — `morder` ไม่มีคอลัมน์ผู้อนุมัติ
 
 | ช่องบนฟอร์ม | คอลัมน์ |

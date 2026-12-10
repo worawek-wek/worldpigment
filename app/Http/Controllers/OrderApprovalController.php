@@ -20,6 +20,61 @@ use Mpdf\Mpdf;
  */
 class OrderApprovalController extends Controller
 {
+    /**
+     * ใบประเภทสั่งทำ (HM / CM / WM) ต้องเข้า "โหมดอนุมัติ" ด้วยรหัสก่อนถึงจะกดอนุมัติได้
+     * (10/12/2569 ตามที่ผู้ใช้สั่ง — แบบเดียวกับฟอร์ม MK ขออนุมัติราคาพิเศษ)
+     * รหัสใช้ config('order.md_password') ตัวเดียวกับฟอร์ม MK แต่ session แยกกัน
+     */
+    public const MD_ORDER_TYPES = ['HM', 'CM', 'WM'];
+
+    private const MD_SESSION_KEY = 'order_approval_md_until';
+
+    /** โหมดอนุมัติอยู่ได้กี่นาทีหลังปลดล็อก — หมดอายุแล้วต้องกรอกรหัสใหม่ */
+    private const MD_UNLOCK_MINUTES = 30;
+
+    /** ใบนี้ต้องเข้าโหมดอนุมัติก่อนไหม (ดูจาก 2 ตัวอักษรหน้าเลขที่ใบสั่ง) */
+    public static function needsMdMode(string $orderno): bool
+    {
+        return in_array(strtoupper(substr(trim($orderno), 0, 2)), self::MD_ORDER_TYPES, true);
+    }
+
+    private function mdUnlocked(): bool
+    {
+        $until = session(self::MD_SESSION_KEY);
+
+        return $until && Carbon::parse($until)->isFuture();
+    }
+
+    /** GET — ฟอร์มถามตอนเปิดว่าตอนนี้อยู่ในโหมดอนุมัติไหม */
+    public function mdState()
+    {
+        return response()->json(['unlocked' => $this->mdUnlocked()]);
+    }
+
+    /** POST — กรอกรหัสเพื่อเข้าสู่โหมดอนุมัติ */
+    public function unlock(Request $request)
+    {
+        $expected = (string) config('order.md_password', '');
+        if ($expected === '' || !hash_equals($expected, (string) $request->input('md_password'))) {
+            return response()->json(['status' => false, 'message' => 'รหัสไม่ถูกต้อง'], 422);
+        }
+
+        session([self::MD_SESSION_KEY => now()->addMinutes(self::MD_UNLOCK_MINUTES)->format('Y-m-d H:i:s')]);
+
+        return response()->json([
+            'status'  => true,
+            'message' => 'เข้าสู่โหมดอนุมัติแล้ว (' . self::MD_UNLOCK_MINUTES . ' นาที)',
+        ]);
+    }
+
+    /** POST — ออกจากโหมดอนุมัติ */
+    public function lock()
+    {
+        session()->forget(self::MD_SESSION_KEY);
+
+        return response()->json(['status' => true, 'message' => 'ออกจากโหมดอนุมัติแล้ว']);
+    }
+
     /** คอลัมน์ checkbox ของ Access เก็บ -1 = ติ๊ก */
     private static function checked($value): bool
     {
@@ -183,6 +238,9 @@ class OrderApprovalController extends Controller
             'prices' => $prices,
             // ใบนี้อยู่ในขอบเขตที่ฟอร์มนี้อนุมัติได้ไหม (ไม่ใช่ใบจอง R / ใบสั่งทำสต๊อก)
             'approvable' => $this->approvableQuery()->where('Orderno', $orderno)->exists(),
+            // ใบ HM / CM / WM ต้องเข้าโหมดอนุมัติก่อน (10/12/2569)
+            'md_required' => self::needsMdMode($orderno),
+            'md_unlocked' => $this->mdUnlocked(),
         ]);
     }
 
@@ -202,6 +260,16 @@ class OrderApprovalController extends Controller
 
         if ($orderno === '') {
             return response()->json(['status' => false, 'message' => 'ไม่ได้ระบุเลขที่ใบสั่ง'], 422);
+        }
+
+        // ใบ HM / CM / WM — ต้องอยู่ในโหมดอนุมัติ (ตรวจ session ฝั่ง server เสมอ) (10/12/2569)
+        if (self::needsMdMode($orderno) && !$this->mdUnlocked()) {
+            return response()->json([
+                'status'    => false,
+                'md_locked' => true,
+                'message'   => 'ใบประเภท ' . implode(' / ', self::MD_ORDER_TYPES)
+                    . ' ต้องกรอกรหัสเพื่อเข้าสู่โหมดอนุมัติก่อน (โหมดอนุมัติหมดอายุหรือยังไม่ได้เข้า)',
+            ], 422);
         }
 
         // ต้องกรอกรหัสพนักงานทุกครั้งที่เปลี่ยนสถานะอนุมัติ (รวมขา "ยกเลิกอนุมัติ" ด้วย

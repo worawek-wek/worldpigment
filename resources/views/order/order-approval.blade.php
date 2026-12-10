@@ -65,6 +65,26 @@
         </button>
     </div>
 
+    {{-- โหมดอนุมัติ (10/12/2569) — แสดงเฉพาะใบ HM / CM / WM ซึ่งต้องกรอกรหัสก่อนถึงจะติ๊ก "อนุมัติ" ได้
+         รหัสเดียวกับฟอร์ม MK ขออนุมัติราคาพิเศษ (config order.md_password) · server ตรวจ session ซ้ำใน approve() --}}
+    <div id="oa_mdBar" class="alert alert-warning py-2 px-3 mb-3 d-none">
+        <div id="oa_mdLockBox" class="d-flex flex-wrap align-items-center gap-2">
+            <span class="fw-semibold"><i class="ti ti-lock me-1"></i>ใบประเภท HM / CM / WM — กรอกรหัสเพื่อเข้าสู่โหมดอนุมัติ</span>
+            <div class="input-group" style="max-width: 360px;">
+                <input type="password" id="oa_mdpass" class="form-control" autocomplete="off">
+                <button type="button" class="btn btn-primary" onclick="oaMdUnlock()">
+                    <i class="ti ti-lock-open me-1"></i>เข้าสู่โหมดอนุมัติ
+                </button>
+            </div>
+        </div>
+        <div id="oa_mdUnlockedBox" class="d-flex align-items-center gap-2 d-none">
+            <span class="badge bg-success py-2 px-3"><i class="ti ti-lock-open me-1"></i>โหมดอนุมัติ</span>
+            <button type="button" class="btn btn-sm btn-label-secondary" onclick="oaMdLock()">
+                <i class="ti ti-lock me-1"></i>ออกจากโหมด
+            </button>
+        </div>
+    </div>
+
     {{-- 06/10/2569: ช่องในฟอร์มนี้เปลี่ยนเป็น "label อยู่ซ้าย ต่อด้วยช่องกรอก" แบบเดียวกับฟอร์มใบสั่งซื้อ
          (โครง .of-row / .of-ctl — CSS กลางอยู่ที่ layout/inc_header · of-form อยู่ที่ #oaDetailView)
          ปุ่ม Refresh ย้ายขึ้นไปอยู่แถวเดียวกับปุ่ม "กลับไปรายการ" · id ของทุกช่องคงเดิม --}}

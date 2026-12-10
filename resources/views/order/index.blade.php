@@ -2738,6 +2738,7 @@
         $('#oa_pos').val('');
         $('#oaItems').html('<tr><td colspan="7" class="text-center py-3 text-muted">ไม่มีใบสั่งซื้อที่รออนุมัติ</td></tr>');
         $('#oa_appv').prop('disabled', true);
+        $('#oa_mdBar').addClass('d-none');
         oaPrices  = {};
         oaCurrent = null;
     }
@@ -2775,11 +2776,11 @@
         $('#oa_ReqDocRem').val(o.ReqDocRem || '');
 
         $('#oa_price').val(fmtNum(o.price, 2));
-        $('#oa_appv').prop('checked', !!o.appv)
-            // ใบจอง R / ใบสั่งทำสต๊อก ไม่ต้องผ่านการอนุมัติ — ล็อกช่องไว้
-            .prop('disabled', res.approvable === false)
-            .closest('.form-check')
-            .attr('title', res.approvable === false ? 'ใบสั่งนี้ไม่ต้องผ่านการอนุมัติ' : '');
+        $('#oa_appv').prop('checked', !!o.appv);
+        oaApprovable  = res.approvable !== false;
+        oaMdRequired  = !!res.md_required;
+        oaMdUnlocked  = !!res.md_unlocked;
+        oaSyncApproveBox();
         $('#oa_appvDT').val(o.appvDT ? fmtDateTime(o.appvDT) : '');
         // ท้ายฟอร์มเดิม: "(<เทอม> - <ส่วนลดเงินสด>%)"
         $('#oa_term').val(o.term ? '(' + o.term + ' - ' + (o.cashdisc || 0) + '%)' : '');
@@ -2836,6 +2837,56 @@
         });
     }
 
+    // ── โหมดอนุมัติของใบ HM / CM / WM (10/12/2569 ตามที่ผู้ใช้สั่ง — แบบเดียวกับฟอร์ม MK) ──
+    // ใบเหล่านี้ติ๊ก "อนุมัติ" ไม่ได้จนกว่าจะกรอกรหัสเข้าโหมดอนุมัติ · ตัวตัดสินจริงคือ session ฝั่ง server
+    // (OrderApprovalController::approve ตอบ 422 + md_locked ถ้ายังไม่ได้เข้าโหมด / หมดอายุ)
+    var oaApprovable = true, oaMdRequired = false, oaMdUnlocked = false;
+
+    function oaSyncApproveBox(){
+        var mdLocked = oaMdRequired && !oaMdUnlocked;
+        $('#oa_mdBar').toggleClass('d-none', !oaMdRequired);
+        $('#oa_mdLockBox').toggleClass('d-none', oaMdUnlocked);
+        $('#oa_mdUnlockedBox').toggleClass('d-none', !oaMdUnlocked);
+
+        var title = !oaApprovable ? 'ใบสั่งนี้ไม่ต้องผ่านการอนุมัติ'
+                  : (mdLocked ? 'ต้องกรอกรหัสเพื่อเข้าสู่โหมดอนุมัติก่อน' : '');
+        $('#oa_appv').prop('disabled', !oaApprovable || mdLocked)
+            .closest('.form-check').attr('title', title);
+    }
+
+    function oaMdUnlock(){
+        var pass = ($('#oa_mdpass').val() || '').trim();
+        var target = document.getElementById('orderApprovalModal');
+        if (!pass){
+            Swal.fire({icon: 'warning', title: 'ยังไม่ได้กรอกรหัส', text: 'กรอกรหัสก่อนเข้าสู่โหมดอนุมัติ',
+                       target: target, heightAuto: false});
+            return;
+        }
+        $.post(OA_URL + '/unlock', {_token: '{{ csrf_token() }}', md_password: pass})
+            .done(function(res){
+                $('#oa_mdpass').val('');
+                oaMdUnlocked = true;
+                oaSyncApproveBox();
+                Swal.fire({icon: 'success', title: res.message, timer: 1600, showConfirmButton: false,
+                           target: target, heightAuto: false});
+            })
+            .fail(function(xhr){
+                var msg = (xhr.responseJSON && xhr.responseJSON.message) || 'รหัสไม่ถูกต้อง';
+                Swal.fire({icon: 'error', title: 'เข้าสู่โหมดอนุมัติไม่สำเร็จ', text: msg,
+                           target: target, heightAuto: false})
+                    .then(function(){ $('#oa_mdpass').val('').trigger('focus'); });
+            });
+    }
+
+    function oaMdLock(){
+        $.post(OA_URL + '/lock', {_token: '{{ csrf_token() }}'})
+            .always(function(){ oaMdUnlocked = false; oaSyncApproveBox(); });
+    }
+
+    $(document).on('keydown', '#oa_mdpass', function(e){
+        if (e.key === 'Enter' || e.keyCode === 13){ e.preventDefault(); oaMdUnlock(); }
+    });
+
     // ── ปุ่มอนุมัติ — เขียน morder.appv + morder.appvDT ──
     // ติ๊ก checkbox เองไม่มีผล: กันการติ๊กไว้ก่อน ถามยืนยัน แล้วค่อยโหลดสถานะจริงกลับมา
     function orderApprovalApprove(e){
@@ -2843,6 +2894,8 @@
 
         var o = oaCurrent;
         if (!o || !o.Orderno) return;
+
+        if (oaMdRequired && !oaMdUnlocked) return;   // ใบ HM / CM / WM ยังไม่ได้เข้าโหมดอนุมัติ
 
         // อ่านสถานะจากระเบียนที่โหลดมา ไม่พึ่งค่า checked ตอนคลิก (ขึ้นกับจังหวะ toggle ของเบราว์เซอร์)
         var approve = !o.appv;
@@ -2888,10 +2941,11 @@
                     oaAfterApprove();
                 })
                 .fail(function(xhr){
-                    var msg = (xhr.responseJSON && xhr.responseJSON.message) || 'เกิดข้อผิดพลาดในการบันทึก';
-                    Swal.fire('ทำรายการไม่สำเร็จ', msg, 'error');
+                    var body = xhr.responseJSON || {};
+                    if (body.md_locked) oaMdUnlocked = false;   // โหมดอนุมัติหมดอายุ → ล็อกกลับ
+                    Swal.fire('ทำรายการไม่สำเร็จ', body.message || 'เกิดข้อผิดพลาดในการบันทึก', 'error');
                 })
-                .always(function(){ $('#oa_appv').prop('disabled', false); });
+                .always(function(){ oaSyncApproveBox(); });
         });
     }
 
