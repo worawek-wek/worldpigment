@@ -181,13 +181,15 @@ class ReportController extends Controller
         }
 
         // ── Complaint & NCR (01/12/2569 ตามที่ผู้ใช้สั่ง): Item No ที่ตรงกับรหัสสินค้าในตาราง nc (ProdNo) ──
-        //    ใช้แสดงข้อความ "อ่านข้อควรระวัง ในใบแดง" ใต้แถวงาน — นับทุกเรื่องร้องเรียน (ไม่กรองผล/ปีที่ร้องเรียน)
+        //    ใช้แสดงข้อความ "อ่านข้อควรระวัง ในใบแดง" ใต้แถวงาน — ไม่กรองผล/ปีที่ร้องเรียน
+        //    นับเฉพาะเรื่องที่ติ๊ก "แจ้งเตือนการผลิต" (nc.ProdAlert) ในฟอร์ม Complaint & NCR (10/12/2569 ตามที่ผู้ใช้สั่ง)
         //    โหลดครั้งเดียวสำหรับทุก itemno ในรายงาน → map itemno(ตัวพิมพ์ใหญ่) => จำนวนเรื่อง
         $itemnos = $rows->pluck('itemno')->map(fn ($v) => trim((string) $v))->filter()->unique()->values()->all();
         $complaintCounts = [];
         if (!empty($itemnos)) {
             \Illuminate\Support\Facades\DB::table('nc')
                 ->selectRaw('TRIM(ProdNo) AS prod, COUNT(*) AS cnt')
+                ->where('ProdAlert', '<>', 0) // ไม่ติ๊ก (0) / NULL = ไม่นับ
                 ->whereIn(\Illuminate\Support\Facades\DB::raw('TRIM(ProdNo)'), $itemnos)
                 ->groupBy(\Illuminate\Support\Facades\DB::raw('TRIM(ProdNo)'))
                 ->get()
