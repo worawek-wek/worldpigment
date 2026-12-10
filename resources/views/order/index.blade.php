@@ -166,6 +166,22 @@
     color: #fff;
 }
 
+/* checkbox "ระบุเลขที่เอง" หน้าปุ่มเพิ่มใบใหม่ (10/12/2569) — ดันกลุ่มไปขวาแทนปุ่ม */
+.of-manual-no {
+    margin: 0 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    font-size: .8rem;
+    font-weight: 600;
+    color: #5d5870;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.of-manual-no .form-check-input { margin: 0; cursor: pointer; }
+.of-manual-no + .of-btn-new { margin-left: .5rem; }
+#orderModal.manual-no #o_Orderno { background: #fff8e1; border-color: #ffb400; }
+
 /* กล่อง section ในฟอร์ม */
 .of-sec {
     border: 1px solid #e2e7ea;
@@ -732,6 +748,14 @@
                             @endforeach
                         </div>
 
+                        {{-- ระบุเลขที่ใบสั่งเอง (10/12/2569 — ช่วงทดสอบคู่กับระบบเก่า) · เปิด/ปิดที่ config/order.php → manual_orderno
+                             ติ๊กแล้ว: พิมพ์เลขที่ในช่อง "เลขที่ใบสั่ง" แล้วกดปุ่มเพิ่มใบใหม่ (หรือ Enter) --}}
+                        @if (!empty($manual_orderno))
+                            <label class="of-manual-no" title="พิมพ์เลขที่ใบสั่งให้ตรงกับระบบเก่า แทนการออกเลขอัตโนมัติ">
+                                <input type="checkbox" class="form-check-input" id="o_manual_no" onchange="onManualOrdernoChange()">
+                                ระบุเลขที่เอง
+                            </label>
+                        @endif
                         <button type="button" class="btn btn-sm of-btn-new" onclick="orderNew()">
                             <i class="ti ti-plus me-1"></i>เพิ่มใบสั่งซื้อใหม่
                         </button>
@@ -1284,6 +1308,7 @@
         $('#orderModal').find('input, select, textarea, button')
             .not('[name="order_type_form"]')
             .not('#o_Orderno')
+            .not('#o_manual_no')
             .not('.of-btn-new')
             .not('[data-bs-dismiss="modal"], .btn-close')
             .prop('disabled', idle);
@@ -1308,11 +1333,28 @@
         if ($(this).prop('readonly')) return;          // ไม่ได้อยู่โหมด idle
         var no = ($(this).val() || '').trim();
         if (!no) return;
+        if (manualOrdernoOn()) { orderNew(); return; } // โหมดระบุเลขที่เอง = สร้างใบเลขนี้
         orderOpen(no);
     });
 
+    // ── ระบุเลขที่ใบสั่งเอง (10/12/2569 — ช่วงทดสอบคู่กับระบบเก่า) ──
+    // ติ๊กแล้ว: ช่อง "เลขที่ใบสั่ง" (ตอน idle) ใช้พิมพ์เลขที่ของใบใหม่ แทนการเปิดใบเดิม
+    // server ตรวจรูปแบบ / เลขซ้ำ อีกชั้นใน OrderController::create()
+    var ORDER_TYPE_CODES = @json(array_merge(...$type_rows));
+
+    function manualOrdernoOn(){ return $('#o_manual_no').is(':checked'); }
+
+    function onManualOrdernoChange(){
+        $('#orderModal').toggleClass('manual-no', manualOrdernoOn());
+        if (manualOrdernoOn() && !$('#o_Orderno').prop('readonly')) {
+            $('#o_Orderno').trigger('focus').trigger('select');
+        }
+    }
+
     // ปุ่ม "เพิ่มใบสั่งซื้อใหม่" ในฟอร์ม — จุดเดียวที่เจนเลขที่ใบสั่ง
     function orderNew(){
+        if (manualOrdernoOn()) { orderNewManual(); return; }
+
         var type = $('input[name="order_type_form"]:checked').val();
         if (!type){
             Swal.fire({
@@ -1342,6 +1384,57 @@
                 Swal.fire('สร้างใบสั่งซื้อไม่สำเร็จ', body.message || 'ลองใหม่อีกครั้ง', 'error');
             })
             .always(function(){ $btn.prop('disabled', false); });
+    }
+
+    // สร้างใบด้วยเลขที่ที่พิมพ์เอง — ประเภทใบดูจาก 2 ตัวอักษรหน้าเลขที่ (เลือก radio ให้ตาม)
+    function orderNewManual(){
+        var no = ($('#o_Orderno').val() || '').replace(/\s+/g, '').toUpperCase();
+        var focusNo = function(){ $('#o_Orderno').trigger('focus').trigger('select'); };
+
+        if (!no){
+            Swal.fire({icon: 'warning', title: 'ยังไม่ได้พิมพ์เลขที่ใบสั่ง',
+                       text: 'พิมพ์เลขที่ในช่อง "เลขที่ใบสั่ง" เช่น WI25547 แล้วกดปุ่มนี้อีกครั้ง'}).then(focusNo);
+            return;
+        }
+        var m = no.match(/^([A-Z]{2})(\d+)$/);
+        if (!m || ORDER_TYPE_CODES.indexOf(m[1]) === -1){
+            Swal.fire({icon: 'warning', title: 'เลขที่ใบสั่งไม่ถูกต้อง',
+                       text: 'ต้องขึ้นต้นด้วยประเภทใบ (' + ORDER_TYPE_CODES.join(' / ') + ') ตามด้วยตัวเลข เช่น WI25547'}).then(focusNo);
+            return;
+        }
+        $('#o_Orderno').val(no);
+        $('#o_type_' + m[1]).prop('checked', true);
+
+        Swal.fire({
+            icon: 'question',
+            title: 'สร้างใบสั่งซื้อเลขที่ ' + no + ' ?',
+            text: 'ระบุเลขที่เอง (ไม่ใช้เลขอัตโนมัติ)',
+            showCancelButton: true,
+            confirmButtonText: 'สร้างใบสั่งซื้อ',
+            cancelButtonText: 'ยกเลิก',
+            target: document.getElementById('orderModal'),
+            heightAuto: false
+        }).then(function(r){
+            if (!r.isConfirmed) { focusNo(); return; }
+
+            var $btn = $('.of-btn-new').prop('disabled', true);
+            $.post("{{ $page_url }}/create", {_token: '{{ csrf_token() }}', type: m[1], orderno: no})
+                .done(function(res){
+                    if (!res.status){
+                        Swal.fire('สร้างใบสั่งซื้อไม่สำเร็จ', res.message || '', 'error');
+                        return;
+                    }
+                    Swal.fire({icon: 'success', title: res.message, text: 'เลขที่ใบสั่ง ' + res.orderno});
+                    orderOpen(res.orderno);
+                    loadData(page);
+                })
+                .fail(function(xhr){
+                    var body = xhr.responseJSON || {};
+                    Swal.fire({icon: 'error', title: 'สร้างใบสั่งซื้อไม่สำเร็จ', text: body.message || 'ลองใหม่อีกครั้ง',
+                               target: document.getElementById('orderModal'), heightAuto: false}).then(focusNo);
+                })
+                .always(function(){ $btn.prop('disabled', false); });
+        });
     }
 
     // ── itype: ใบสั่งที่เลขที่ขึ้นต้นด้วย W ต้องมี itype ──
@@ -1377,7 +1470,10 @@
     function onOrderTypeChange(type){
         if ($('#o_Orderno').data('existing')) return;   // ใบเดิม — ไม่แตะเลขที่
         var cur = ($('#o_Orderno').val() || '').trim();
-        if (cur && cur.substring(0, 2).toUpperCase() !== type) $('#o_Orderno').val('');
+        if (manualOrdernoOn() && /^[A-Za-z]{0,2}\d+$/.test(cur)) {
+            // โหมดระบุเลขที่เอง — เปลี่ยนแค่ตัวอักษรหน้าเลข ไม่ล้างเลขที่พิมพ์ไว้ (10/12/2569)
+            $('#o_Orderno').val(type + cur.replace(/^[A-Za-z]+/, ''));
+        } else if (cur && cur.substring(0, 2).toUpperCase() !== type) $('#o_Orderno').val('');
         syncItypeRequired();
     }
 

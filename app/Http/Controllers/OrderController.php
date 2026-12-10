@@ -139,6 +139,9 @@ class OrderController extends Controller
         // ลูกค้าที่ต้องผ่านฟอร์มตรวจราคาเม็ด CP ก่อนบันทึก (16/10/2569)
         $data['cp_check_customers'] = config('order.cp_check_customers', []);
 
+        // เปิดให้ระบุเลขที่ใบสั่งเองตอนสร้างใบ (10/12/2569) — ดู config/order.php → manual_orderno
+        $data['manual_orderno'] = (bool) config('order.manual_orderno', false);
+
         return view('order.index', $data);
     }
 
@@ -815,13 +818,27 @@ class OrderController extends Controller
     public function create(Request $request)
     {
         $type = strtoupper(trim((string) $request->input('type')));
+
+        // ระบุเลขที่เอง (10/12/2569 — ช่วงทดสอบคู่กับระบบเก่า) · ไม่ส่ง = ออกเลขอัตโนมัติตามเดิม
+        $manual = strtoupper(preg_replace('/\s+/', '', (string) $request->input('orderno')));
+        if ($manual !== '') {
+            if (!config('order.manual_orderno', false)) {
+                return response()->json(['status' => false, 'message' => 'ปิดการระบุเลขที่ใบสั่งเองแล้ว'], 422);
+            }
+            $error = $this->manualOrdernoError($manual);
+            if ($error) {
+                return response()->json(['status' => false, 'message' => $error], 422);
+            }
+            $type = substr($manual, 0, 2);
+        }
+
         if (!isset(self::ORDER_TYPES[$type])) {
             return response()->json(['status' => false, 'message' => 'ประเภทใบสั่งไม่ถูกต้อง'], 422);
         }
 
         try {
-            $orderno = DB::transaction(function () use ($type) {
-                $orderno = $this->allocateOrderno($type);
+            $orderno = DB::transaction(function () use ($type, $manual) {
+                $orderno = $manual !== '' ? $this->useManualOrderno($manual) : $this->allocateOrderno($type);
                 DB::table('morder')->insert([
                     'Orderno' => $orderno,
                     'Mdate'   => now(),
@@ -1516,17 +1533,97 @@ class OrderController extends Controller
 
         $siblings = array_keys(self::ORDER_TYPES, $column, true);
 
-        $next = (int) ($run->{$column} ?? 0);
+        // กันเลขย้อน (10/12/2569 ตามที่ผู้ใช้สั่ง — เคสใบ WI25545 ที่ออกหลัง WI25546):
+        // เริ่มนับจากค่าที่มากกว่าระหว่าง orderrun กับเลขที่ใช้อยู่จริงในระบบ
+        // ⇒ ต่อให้มีคนตั้ง orderrun ย้อนกลับจากนอกระบบ ก็ไม่ออกเลขที่น้อยกว่าเลขล่าสุด
+        $next = max((int) ($run->{$column} ?? 0), self::maxUsedNumber($siblings));
         do {
             $next++;
-            $taken = DB::table('morder')
-                ->whereIn('Orderno', array_map(fn ($p) => $p . $next, $siblings))
-                ->exists();
+            $numbers = array_map(fn ($p) => $p . $next, $siblings);
+            // เช็ค suborder ด้วย — กันชนกับรายการที่ค้างอยู่โดยไม่มีหัวใบ (เช่น WI25544)
+            $taken = DB::table('morder')->whereIn('Orderno', $numbers)->exists()
+                || DB::table('suborder')->whereIn('Orderno', $numbers)->exists();
         } while ($taken);
 
         DB::table('orderrun')->update([$column => $next]);
 
         return $type . $next;
+    }
+
+    /**
+     * ตรวจเลขที่ใบสั่งที่ผู้ใช้พิมพ์เอง (10/12/2569) — คืนข้อความ error หรือ null ถ้าใช้ได้
+     * รูปแบบ = ประเภทใบ 2 ตัวอักษร + ตัวเลขล้วน · ต้องยังไม่มีใน morder / suborder
+     */
+    private function manualOrdernoError(string $orderno): ?string
+    {
+        if (!preg_match('/^([A-Z]{2})([0-9]{1,13})$/', $orderno, $m) || !isset(self::ORDER_TYPES[$m[1]])) {
+            return 'เลขที่ใบสั่ง "' . $orderno . '" ไม่ถูกต้อง — ต้องขึ้นต้นด้วยประเภทใบ ('
+                . implode(' / ', array_keys(self::ORDER_TYPES)) . ') ตามด้วยตัวเลข เช่น WI25547';
+        }
+        if ((int) $m[2] <= 0) {
+            return 'เลขที่ใบสั่งต้องมากกว่า 0';
+        }
+        if (DB::table('morder')->where('Orderno', $orderno)->exists()) {
+            return 'เลขที่ใบสั่ง ' . $orderno . ' มีอยู่ในระบบแล้ว';
+        }
+        if (DB::table('suborder')->where('Orderno', $orderno)->exists()) {
+            return 'เลขที่ใบสั่ง ' . $orderno . ' มีรายการสินค้าค้างอยู่ในระบบ (ไม่มีหัวใบ) — ใช้เลขนี้ไม่ได้';
+        }
+
+        return null;
+    }
+
+    /**
+     * ใช้เลขที่ที่ผู้ใช้พิมพ์เอง — ต้องเรียกภายใน transaction · ตรวจซ้ำอีกรอบกันกดพร้อมกัน
+     * เลขมากกว่าค่าใน orderrun = ขยับ orderrun ตาม (ออกเลขอัตโนมัติครั้งหน้าจะต่อจากเลขนี้)
+     * เลขน้อยกว่า (ย้อนไปใช้เลขเดิมของระบบเก่า) = ไม่แตะ orderrun
+     */
+    private function useManualOrderno(string $orderno): string
+    {
+        $error = $this->manualOrdernoError($orderno);
+        if ($error) {
+            throw new \RuntimeException($error);
+        }
+
+        $column = self::ORDER_TYPES[substr($orderno, 0, 2)];
+        $number = (int) substr($orderno, 2);
+        $run    = DB::table('orderrun')->lockForUpdate()->first();
+        if ($run && $number > (int) ($run->{$column} ?? 0)) {
+            DB::table('orderrun')->update([$column => $number]);
+        }
+
+        return $orderno;
+    }
+
+    /**
+     * เลขที่มากที่สุดที่ใช้อยู่จริงของกลุ่มประเภทใบ (เช่น CM+CI) — ดูทั้ง morder และ suborder
+     * นับเฉพาะเลขที่ใบรูปแบบ "2 ตัวอักษร + ตัวเลขล้วน" (10/12/2569)
+     */
+    public static function maxUsedNumber(array $prefixes): int
+    {
+        $max = 0;
+        foreach (['morder', 'suborder'] as $table) {
+            foreach ($prefixes as $prefix) {
+                $value = DB::table($table)
+                    ->where('Orderno', 'like', $prefix . '%')
+                    ->whereRaw('Orderno REGEXP ?', ['^' . $prefix . '[0-9]+$'])
+                    ->max(DB::raw('CAST(SUBSTRING(Orderno, 3) AS UNSIGNED)'));
+                $max = max($max, (int) $value);
+            }
+        }
+
+        return $max;
+    }
+
+    /** เลขรันแต่ละคอลัมน์ของ orderrun → [คอลัมน์ => ประเภทใบที่ใช้ร่วมกัน] */
+    public static function orderrunColumns(): array
+    {
+        $columns = [];
+        foreach (self::ORDER_TYPES as $type => $column) {
+            $columns[$column][] = $type;
+        }
+
+        return $columns;
     }
 
     /**
