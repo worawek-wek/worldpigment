@@ -106,7 +106,7 @@ class ReportController extends Controller
         $rows = Planning::query()
             ->leftJoin('tb_planning_header', 'tb_planning_header.id', '=', 'tb_planning.planning_header_id')
             // ชื่อลูกค้า: customer.code = header.custno
-            ->leftJoin('customer', 'customer.code', '=', 'tb_planning_header.custno')
+            ->leftJoin('customer', 'customer.code', '=', \App\Support\LegacyCharset::col('tb_planning_header.custno')) // ข้าม charset ให้ใช้ index (10/12/2569)
             // ข้อมูลสินค้า (master): tb_products.product_code = tb_planning.itemno
             // → เติมคอลัมน์ Resin / CODE / Pack / สุ่มตัวอย่าง (2026-08-13)
             ->leftJoin('tb_products', 'tb_products.product_code', '=', 'tb_planning.itemno')
@@ -683,7 +683,7 @@ class ReportController extends Controller
         $rows = Planning::query()
             ->leftJoin('tb_planning_header', 'tb_planning_header.id', '=', 'tb_planning.planning_header_id')
             // ชื่อลูกค้า: customer.code = header.custno
-            ->leftJoin('customer', 'customer.code', '=', 'tb_planning_header.custno')
+            ->leftJoin('customer', 'customer.code', '=', \App\Support\LegacyCharset::col('tb_planning_header.custno')) // ข้าม charset ให้ใช้ index (10/12/2569)
             // สถานะ QC: tb_planning.qc_status เก็บเป็น id → join หา name จาก master (09/09/2569)
             ->leftJoin('tb_qc_status', 'tb_qc_status.id', '=', 'tb_planning.qc_status')
             ->select([

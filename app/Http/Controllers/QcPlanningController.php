@@ -89,7 +89,7 @@ class QcPlanningController extends Controller
 
         $jobs = Planning::query()
             ->leftJoin('tb_planning_header', 'tb_planning_header.id', '=', 'tb_planning.planning_header_id')
-            ->leftJoin('customer', 'customer.code', '=', 'tb_planning_header.custno')
+            ->leftJoin('customer', 'customer.code', '=', \App\Support\LegacyCharset::col('tb_planning_header.custno')) // ข้าม charset ให้ใช้ index (10/12/2569)
             ->leftJoin('tb_qc_status', 'tb_qc_status.id', '=', 'tb_planning.qc_status')
             // เฉพาะงานที่รอ QC เท่านั้น
             ->where('tb_planning.planning_status', self::QC_WAIT_STATUS)

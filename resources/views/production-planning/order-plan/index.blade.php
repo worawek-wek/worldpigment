@@ -14,6 +14,10 @@
             background-color: #f8d7da !important;
             color: #842029 !important;
         }
+        /* Modal "แผนการผลิต Order" กว้างเกือบเต็มจอ (10/12/2569 ตามที่ผู้ใช้สั่ง — เดิม modal-xl 1140px) */
+        #orderPlanModal .modal-dialog {
+            max-width: 95vw;
+        }
     </style>
     <div class="container-xxl flex-grow-1 container-p-y">
         <div class="row mb-4">

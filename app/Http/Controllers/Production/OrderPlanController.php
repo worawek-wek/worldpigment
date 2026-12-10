@@ -84,7 +84,11 @@ class OrderPlanController extends Controller
 
     private function custnameSql(): string
     {
-        return '(SELECT m.Custname FROM morder m WHERE m.Orderno = tb_planning_header.orderno LIMIT 1)';
+        // แปลง orderno (utf8mb4) เป็น charset/collation เดียวกับ morder.Orderno (utf8mb3_unicode_ci)
+        // ไม่งั้น MySQL ไม่ใช้ PK ของ morder → สแกนทั้งตารางต่อแถว (เรียงคอลัมน์นี้ ~11-14 วิ, แก้ 10/12/2569)
+        // เลขที่ใบเป็น ASCII ล้วน แปลงแล้วไม่มีตัวอักษรหาย
+        return '(SELECT m.Custname FROM morder m'
+            . ' WHERE m.Orderno = ' . \App\Support\LegacyCharset::sql('tb_planning_header.orderno') . ' LIMIT 1)';
     }
 
     private function itemCountSql(): string
@@ -188,14 +192,19 @@ SQL;
             ->when(!empty($search), function ($query) use ($search) {
                 $empRootIds = $this->empSearchRootIds($search);
 
-                $query->where(function ($query) use ($search, $empRootIds) {
+                // ชื่อลูกค้า — ดึงเลขที่ใบจาก morder ก่อน แล้วกรองด้วยรายการค่า (10/12/2569)
+                // เดิมเป็น EXISTS ผูกแถว: tb_planning_header.orderno (utf8mb4) กับ morder.Orderno (utf8mb3)
+                // charset ต่างกัน MySQL จึงไม่ใช้ PK ของ morder → สแกน morder ทั้งตารางต่อทุก header
+                // (~11 วินาที/ครั้ง × 2 ครั้งที่ Yajra นับ+ดึง) · IN (subquery) ใน OR ก็ช้าเท่ากัน
+                $custOrdernos = DB::table('morder')
+                    ->where('Custname', 'LIKE', '%'.$search.'%')
+                    ->pluck('Orderno')
+                    ->all();
+
+                $query->where(function ($query) use ($search, $empRootIds, $custOrdernos) {
                     $query->where('tb_planning_header.orderno', 'LIKE', '%'.$search.'%')
                         ->orWhere('tb_planning_header.custno', 'LIKE', '%'.$search.'%')
-                        ->orWhereExists(function ($sub) use ($search) {
-                            $sub->select(DB::raw(1))->from('morder')
-                                ->whereColumn('morder.Orderno', 'tb_planning_header.orderno')
-                                ->where('morder.Custname', 'LIKE', '%'.$search.'%');
-                        })
+                        ->orWhereIn('tb_planning_header.orderno', $custOrdernos)
                         ->orWhereIn('tb_planning_header.id', $empRootIds);
                 });
             })

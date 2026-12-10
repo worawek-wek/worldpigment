@@ -950,7 +950,7 @@ class ColorMatchingController extends Controller
         [$from, $to] = $this->reportDateRange($request);
 
         $rows = DB::table('testmain as t')
-            ->leftJoin('customer as c', 'c.code', '=', 't.custno')
+            ->leftJoin('customer as c', 'c.code', '=', \App\Support\LegacyCharset::col('t.custno')) // ข้าม charset ให้ใช้ index (10/12/2569)
             ->whereRaw('TRIM(t.sale) = ?', [$sale])
             ->whereNotNull('t.Testno')->where('t.Testno', '!=', '')
             ->whereRaw('DATE(t.TestDate) BETWEEN ? AND ?', [$from, $to])
@@ -1041,7 +1041,7 @@ class ColorMatchingController extends Controller
     private function sendNoRecords(string $from, string $to)
     {
         $rows = DB::table('testmain as t')
-            ->leftJoin('customer as c', 'c.code', '=', 't.custno')
+            ->leftJoin('customer as c', 'c.code', '=', \App\Support\LegacyCharset::col('t.custno')) // ข้าม charset ให้ใช้ index (10/12/2569)
             ->whereRaw('DATE(t.DsendT) BETWEEN ? AND ?', [$from, $to])
             ->orderBy('t.DsendT')
             ->orderBy('t.SendNo')
@@ -1087,7 +1087,7 @@ class ColorMatchingController extends Controller
         $to = $this->parseDate($request->query('date_to')) ?? now()->format('Y-m-d');
 
         $rows = DB::table('testmain as t')
-            ->leftJoin('customer as c', 'c.code', '=', 't.custno')
+            ->leftJoin('customer as c', 'c.code', '=', \App\Support\LegacyCharset::col('t.custno')) // ข้าม charset ให้ใช้ index (10/12/2569)
             ->where(function ($c) {
                 $c->whereNull('t.Testno')->orWhere('t.Testno', '');
             })
@@ -1128,7 +1128,7 @@ class ColorMatchingController extends Controller
         [$from, $to] = $this->reportDateRange($request);
 
         $rows = DB::table('testmain as t')
-            ->leftJoin('customer as c', 'c.code', '=', 't.custno')
+            ->leftJoin('customer as c', 'c.code', '=', \App\Support\LegacyCharset::col('t.custno')) // ข้าม charset ให้ใช้ index (10/12/2569)
             ->whereNotNull('t.Testno')->where('t.Testno', '!=', '')
             ->whereRaw('DATE(t.TestDate) BETWEEN ? AND ?', [$from, $to])
             ->orderBy('t.custno')
