@@ -18,6 +18,22 @@
         #orderPlanModal .modal-dialog {
             max-width: 95vw;
         }
+        /* แถบเตือนขาด Semi / วัตถุดิบ ใต้แถวของ Order (10/12/2569) — สีเหลืองแบบรายงานการขาดวัตถุดิบ */
+        #dataTable > tbody > tr.op-shortage-row > td {
+            background-color: #fff8db !important;
+            box-shadow: none !important;
+            border-top: 0;
+            padding-top: .35rem;
+            padding-bottom: .45rem;
+            font-size: .85rem;
+            color: #6b4e00;
+        }
+        /* ลายสลับสีนับเฉพาะแถว Order (แถบเตือนที่แทรกไม่นับ) — drawCallback ติด class op-odd ให้แถวคี่ */
+        #dataTable.table-striped > tbody > tr:nth-of-type(odd) > * { --bs-table-bg-type: transparent; }
+        #dataTable.table-striped > tbody > tr.op-odd > * { --bs-table-bg-type: var(--bs-table-striped-bg); }
+        #dataTable tr.op-shortage-row .op-sh-line + .op-sh-line { margin-top: .15rem; }
+        #dataTable tr.op-shortage-row .op-sh-item { font-weight: 600; color: #384551; }
+        #dataTable tr.op-shortage-row .op-sh-tag { font-weight: 600; }
     </style>
     <div class="container-xxl flex-grow-1 container-p-y">
         <div class="row mb-4">
@@ -94,6 +110,14 @@
                                     <input id="custwantStart" data-fl-label="Custwant ตั้งแต่" type="text" class="form-control flatpickr-date" autocomplete="off" placeholder="วว/ดด/ปปปป" title="Custwant เริ่ม">
                                     <input id="custwantEnd" data-fl-label="Custwant ถึง" type="text" class="form-control flatpickr-date" autocomplete="off" placeholder="วว/ดด/ปปปป" title="Custwant สิ้นสุด">
                                 </div>
+                            </div>
+                            {{-- เฉพาะ Order ที่มีรายการ (ยังไม่จบงาน) ขาด Semi / วัตถุดิบ (10/12/2569) --}}
+                            <div class="col-md-4">
+                                <label class="form-label small mb-1">ขาด Semi / วัตถุดิบ</label>
+                                <select id="searchShortage" class="form-select" data-fl-label="ขาด Semi/วัตถุดิบ">
+                                    <option value="">ทั้งหมด</option>
+                                    <option value="Y">เฉพาะที่ขาด Semi / วัตถุดิบ</option>
+                                </select>
                             </div>
                             {{-- ปุ่มล้างตัวกรอง (ไอคอนยางลบ) เดิมตรงนี้ ย้ายไปเป็นปุ่ม "ล้างตัวกรอง" บนแถบหัวแล้ว (07/11/2569) --}}
                         </div>
@@ -173,6 +197,7 @@
                     d.inplan_end = $('#inplanEnd').val();
                     d.custwant_start = $('#custwantStart').val();
                     d.custwant_end = $('#custwantEnd').val();
+                    d.shortage = $('#searchShortage').val();
                 },
                 error: function(xhr, error, thrown) {
                     console.error('AJAX Error:', error, thrown);
@@ -195,11 +220,41 @@
             order: [
                 [3, 'desc']  // Inplan (Manage ซ้ายสุด + ไม่มีคอลัมน์ #) ค่าเริ่มต้น: เรียงตาม Inplan ล่าสุด → เก่าสุด
             ],
+            // แถบเตือนขาด Semi / วัตถุดิบ ใต้แถว — แทรก <tr> เองหลังวาดเสร็จ (ไม่ใช้ row().child() เพราะ
+            // ตารางเปิด responsive ซึ่งใช้ child row แสดงคอลัมน์ที่ถูกซ่อน) · DataTables ล้าง tbody ทุกครั้งที่วาดใหม่
+            drawCallback: function () {
+                var api = this.api();
+                var colspan = api.columns(':visible').count();
+                var n = 0;
+                api.rows({ page: 'current' }).every(function () {
+                    $(this.node()).toggleClass('op-odd', (n++ % 2) === 0);
+                    var lines = (this.data() || {}).shortage || [];
+                    if (!lines.length) return;
+                    $(this.node()).after(opShortageRow(lines, colspan));
+                });
+            },
             initComplete: function(settings, json) {
                 console.log('DataTable loaded');
             }
         });
     });
+
+    function opEsc(s) {
+        return $('<div>').text(s == null ? '' : String(s)).html();
+    }
+
+    // 1 บรรทัดต่อ 1 รายการที่ขาด: "⚠ เลขที่ใบเบิก · Item No — ขาดวัตถุดิบ: … · ขาด Semi: …"
+    function opShortageRow(lines, colspan) {
+        var html = lines.map(function (l) {
+            var parts = [];
+            if (l.material) parts.push('<span class="op-sh-tag">ขาดวัตถุดิบ:</span> ' + opEsc(l.material));
+            if (l.semi) parts.push('<span class="op-sh-tag">ขาด Semi:</span> ' + opEsc(l.semi));
+            return '<div class="op-sh-line"><i class="ti ti-alert-triangle text-warning me-1"></i>'
+                + (l.label ? '<span class="op-sh-item">' + opEsc(l.label) + '</span> — ' : '')
+                + parts.join(' · ') + '</div>';
+        }).join('');
+        return '<tr class="op-shortage-row"><td colspan="' + colspan + '">' + html + '</td></tr>';
+    }
 
     $(document).on('keyup', '#searchInput', function(e){
         e.preventDefault();
@@ -218,7 +273,7 @@
     });
 
     // เปลี่ยนสถานะปิดงาน (ทั้งหมด / ปิดงาน / ยังไม่ปิดงาน) → ค้นหาใหม่
-    $(document).on('change', '#searchEndOrder', function(e){
+    $(document).on('change', '#searchEndOrder, #searchShortage', function(e){
         e.preventDefault();
         oTable.draw();
     });
@@ -240,6 +295,7 @@
         $('#searchCompany').val('');
         // สถานะปิดงานกลับไปที่ค่าเริ่มต้น (ยังไม่ปิดงาน)
         $('#searchEndOrder').val('N');
+        $('#searchShortage').val('');
         // ช่องวันที่เป็น flatpickr → เคลียร์ผ่าน instance; clear(false) กัน redraw ซ้ำ แล้ว draw ครั้งเดียว
         $(DATE_FILTER_SEL).each(function () {
             if (this._flatpickr) this._flatpickr.clear(false); else this.value = '';

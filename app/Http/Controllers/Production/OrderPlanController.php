@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Yajra\DataTables\Facades\DataTables;
 use App\Models\PlanningHeader;
 use App\Models\Department;
+use App\Models\SemiPigment;
 
 class OrderPlanController extends Controller
 {
@@ -26,7 +27,7 @@ class OrderPlanController extends Controller
     {
         $data = $this->dataQuery();
 
-        return DataTables::of($data)
+        $response = DataTables::of($data)
             ->addIndexColumn()
             ->addColumn('item_count', function ($row) {
                 return $row->plannings_count;
@@ -72,8 +73,104 @@ class OrderPlanController extends Controller
             // Item No / สถานะ (07/11/2569) — แถวที่ไม่มีค่าไปท้ายสุดเสมอ (ทั้ง asc/desc)
             ->orderColumn('itemno_list', '(' . $this->itemnoSortSql() . ' IS NULL), ' . $this->itemnoSortSql() . ' $1')
             ->orderColumn('status_list', '(' . $this->statusSortSql() . ' IS NULL), ' . $this->statusSortSql() . ' $1')
-            ->rawColumns(['status_list', 'btnedit'])
+            // รายการ (ยังไม่จบงาน) ในต้นไม้ของ Order — ใช้ประกอบแถบเตือนขาด Semi/วัตถุดิบ ใน attachShortages()
+            ->addColumn('shortage', fn ($row) => $this->openItems($row->plannings))
+            ->rawColumns(['status_list', 'btnedit', 'shortage'])
             ->make(true);
+
+        return $this->attachShortages($response);
+    }
+
+    /**
+     * เงื่อนไข "รายการนี้ยังขาด Semi" — ชุดเดียวกับรายงานการขาดวัตถุดิบ (ReportController::buildMaterialShortageReport)
+     * คำขอ semi (type=semi) ที่ยังรออนุมัติ/อนุมัติแล้ว และออเดอร์ของแผน semi ยังไม่ปิด (end_order != 'Y' รวม NULL)
+     */
+    private function semiShortageQuery()
+    {
+        return DB::table('tb_semi_pigment as s')
+            ->leftJoin('tb_planning_header as ph', 'ph.id', '=', 's.planning_header_id')
+            ->where('s.type', 'semi')
+            ->whereIn('s.status', [SemiPigment::STATUS_REQUEST, SemiPigment::STATUS_APPROVED])
+            ->where(function ($q) {
+                $q->where('ph.end_order', '!=', 'Y')->orWhereNull('ph.end_order');
+            });
+    }
+
+    /**
+     * รายการในต้นไม้ของ Order (รวม sub plan semi/pigment ทุกชั้น) ที่ยังไม่จบงาน (end_job != 'Y' รวม NULL)
+     * ข้อมูลมาจาก relation ที่ eager-load ไว้แล้ว ไม่ยิง query เพิ่ม
+     */
+    private function openItems($plannings): array
+    {
+        $items = [];
+        foreach ($plannings as $p) {
+            if (($p->end_job ?? 'N') !== 'Y') {
+                $items[] = [
+                    'id'     => $p->id,
+                    'label'  => collect([trim((string) $p->red_bill_code), trim((string) $p->itemno)])->filter()->implode(' · '),
+                    'remark' => trim((string) $p->shortage_remark),
+                ];
+            }
+            foreach ($p->subHeadersRecursive as $header) {
+                $items = array_merge($items, $this->openItems($header->planningsRecursive));
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * แถบเตือน "ขาด Semi / ขาดวัตถุดิบ" ใต้แถวของ Order (10/12/2569 ตามที่ผู้ใช้สั่ง)
+     * เปลี่ยนคอลัมน์ shortage จาก "รายการที่ยังไม่จบงาน" เป็น "บรรทัดที่ขาดจริง" —
+     * ดึงคำขอ semi ของทุก Order ในหน้านั้นใน query เดียว (ไม่ยิงต่อแถว)
+     * ขาดวัตถุดิบ = tb_planning.shortage_remark · ขาด Semi = itemno / semi_code / primary_color ของคำขอ (แบบรายงาน)
+     */
+    private function attachShortages($response)
+    {
+        $payload = $response->getData(true);
+        $rows = $payload['data'] ?? [];
+
+        $ids = collect($rows)->flatMap(fn ($r) => array_column($r['shortage'] ?? [], 'id'))->unique()->values();
+
+        $semiByPlanning = $ids->isEmpty() ? collect() : $this->semiShortageQuery()
+            ->whereIn('s.planning_id', $ids)
+            ->orderBy('s.id')
+            ->get(['s.planning_id', 's.itemno', 's.semi_code', 's.primary_color', 's.status'])
+            ->groupBy('planning_id');
+
+        // สถานะคำขอต่อท้าย Semi (10/12/2569 ตามที่ผู้ใช้สั่ง) — ใช้ "อนุมัติแล้ว" ไม่ใช่ป้าย "อนุมัติ" ของ SemiPigment::$statusLabels
+        $statusText = [
+            SemiPigment::STATUS_REQUEST  => 'รออนุมัติ',
+            SemiPigment::STATUS_APPROVED => 'อนุมัติแล้ว',
+        ];
+
+        foreach ($rows as $i => $row) {
+            $lines = [];
+            foreach ($row['shortage'] ?? [] as $item) {
+                // 1 คำขอ = "itemno, semi_code, primary_color (สถานะ)" · หลายคำขอคั่นด้วย " / " · คำขอที่ข้อความซ้ำกันแสดงครั้งเดียว
+                $semi = collect($semiByPlanning->get($item['id'], []))
+                    ->map(function ($s) use ($statusText) {
+                        $code = collect([$s->itemno, $s->semi_code, $s->primary_color])
+                            ->map(fn ($v) => trim((string) $v))
+                            ->filter()
+                            ->unique()
+                            ->implode(', ');
+
+                        return trim(($code !== '' ? $code : 'Semi') . ' (' . ($statusText[$s->status] ?? $s->status) . ')');
+                    })
+                    ->unique()
+                    ->implode(' / ');
+
+                if ($item['remark'] !== '' || $semi !== '') {
+                    $lines[] = ['label' => $item['label'], 'material' => $item['remark'], 'semi' => $semi];
+                }
+            }
+            $rows[$i]['shortage'] = $lines;
+        }
+
+        $payload['data'] = $rows;
+
+        return $response->setData($payload);
     }
 
     // ── subquery ที่ใช้ทั้งใน select / filter / order ──
@@ -230,9 +327,47 @@ SQL;
             ->when(!empty($inplanEnd),   fn ($q) => $q->whereRaw("$maxInplan <= ?", [$inplanEnd]))
             // ค้นหาช่วงวันที่ Custwant
             ->when(!empty($custwantStart), fn ($q) => $q->whereDate('tb_planning_header.custwant', '>=', $custwantStart))
-            ->when(!empty($custwantEnd),   fn ($q) => $q->whereDate('tb_planning_header.custwant', '<=', $custwantEnd));
+            ->when(!empty($custwantEnd),   fn ($q) => $q->whereDate('tb_planning_header.custwant', '<=', $custwantEnd))
+            // เฉพาะ Order ที่มีรายการ (ยังไม่จบงาน) ขาด Semi / วัตถุดิบ (10/12/2569)
+            ->when(request('shortage') === 'Y', fn ($q) => $q->whereIn('tb_planning_header.id', $this->shortageRootIds()));
 
         return $data;
+    }
+
+    /**
+     * id ของ Order (header ระดับบนสุด) ที่มีรายการในต้นไม้ (รวม sub plan ทุกชั้น) ยังไม่จบงาน
+     * และขาดวัตถุดิบ (shortage_remark ไม่ว่าง) หรือมีคำขอ semi ตาม semiShortageQuery() — เกณฑ์เดียวกับแถบเตือน
+     */
+    private function shortageRootIds(): array
+    {
+        $semiPlanningIds = $this->semiShortageQuery()->whereNotNull('s.planning_id')->pluck('s.planning_id')->all();
+
+        $sql = <<<'SQL'
+WITH RECURSIVE tree AS (
+    SELECT h.id AS root_id, h.id AS header_id, 0 AS depth
+    FROM tb_planning_header h
+    WHERE h.parent_planning_id IS NULL
+    UNION ALL
+    SELECT t.root_id, ch.id, t.depth + 1
+    FROM tree t
+    JOIN tb_planning p ON p.planning_header_id = t.header_id
+    JOIN tb_planning_header ch ON ch.parent_planning_id = p.id
+    WHERE t.depth < 20
+)
+SELECT DISTINCT t.root_id, p.id AS planning_id, TRIM(IFNULL(p.shortage_remark, '')) <> '' AS has_remark
+FROM tree t
+JOIN tb_planning p ON p.planning_header_id = t.header_id
+WHERE (p.end_job IS NULL OR p.end_job <> 'Y')
+SQL;
+
+        $semiSet = array_flip($semiPlanningIds);
+
+        return collect(DB::select($sql))
+            ->filter(fn ($r) => $r->has_remark || isset($semiSet[$r->planning_id]))
+            ->pluck('root_id')
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**
