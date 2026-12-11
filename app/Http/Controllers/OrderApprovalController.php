@@ -249,7 +249,7 @@ class OrderApprovalController extends Controller
      *   orderno = เลขที่ใบสั่ง
      *   appv    = 1 อนุมัติ, 0 ยกเลิกการอนุมัติ
      *
-     * เขียน `morder.appv` + `morder.appvDT` เท่านั้น
+     * เขียน `morder.appv` + `morder.appvDT` (+ `Mdate` = เวลาอนุมัติ เฉพาะใบ HM/CM/WM — 11/12/2569)
      * — ตาราง `morder` ไม่มีคอลัมน์เก็บ "ใครเป็นคนอนุมัติ" และไม่มีที่เก็บหมายเหตุผู้บริหาร
      *   (ช่องกล่องเขียวบนฟอร์มจึงยังไม่ผูกข้อมูล ดูหมายเหตุใน CLAUDE.md)
      */
@@ -308,10 +308,19 @@ class OrderApprovalController extends Controller
         // ไม่มีแถวไหนเก็บ 0 เลย → ยกเลิกอนุมัติจึงคืนเป็น NULL ให้ใบไหลกลับเข้าคิว
         $now = now()->format('Y-m-d H:i:s');
 
-        DB::table('morder')->where('Orderno', $orderno)->update([
+        $data = [
             'appv'   => $appv ? -1 : null,
             'appvDT' => $appv ? $now : null,
-        ]);
+        ];
+
+        // ใบ HM / CM / WM — อนุมัติแล้วตั้งวันที่ใบ (Mdate) = เวลาอนุมัติ (11/12/2569 ตามที่ผู้ใช้สั่ง)
+        // ใบประเภทอื่นไม่แตะ Mdate · ยกเลิกอนุมัติไม่คืนค่า Mdate เดิม (ไม่มีที่เก็บค่าเดิม)
+        $mdateChanged = $appv && self::needsMdMode($orderno);
+        if ($mdateChanged) {
+            $data['Mdate'] = $now;
+        }
+
+        DB::table('morder')->where('Orderno', $orderno)->update($data);
 
         return response()->json([
             'status'  => true,
@@ -320,6 +329,7 @@ class OrderApprovalController extends Controller
                 : 'ยกเลิกการอนุมัติใบสั่งซื้อ ' . $orderno . ' เรียบร้อย',
             'appv'    => $appv,
             'appvDT'  => $appv ? $now : null,
+            'Mdate'   => $mdateChanged ? $now : null,
         ]);
     }
 
