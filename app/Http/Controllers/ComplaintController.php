@@ -71,15 +71,16 @@ class ComplaintController extends Controller
 
     // ───────────────────────── ตารางรายการ ─────────────────────────
 
-    /** ส่วนที่จะค้นหา (dropdown หน้ารายการ, 08/12/2569) — key = ค่าที่ส่งมาใน search_field · exact = ตรงตัว (TRIM, ไม่สนตัวพิมพ์) ไม่ใช่ LIKE */
+    /** ส่วนที่จะค้นหา (dropdown หน้ารายการ, 08/12/2569) — key = ค่าที่ส่งมาใน search_field · exact = ตรงตัว (TRIM, ไม่สนตัวพิมพ์) ไม่ใช่ LIKE
+     *  ลำดับ + ป้ายตามรูปที่ผู้ใช้ส่งมา (11/12/2569) · ตัวเลือกแรกบนจอ = "คอลัมน์ที่ค้นหา (ALL)" (ค่าว่าง = SEARCH_ALL_COLS) */
     public const SEARCH_FIELDS = [
-        'complain' => ['label' => 'เลขที่ใบร้องเรียน', 'cols' => ['ComplainNO'], 'exact' => true],
-        'ncrno'    => ['label' => 'NCRNo',            'cols' => ['NCRNo'], 'exact' => true],
-        'subject'  => ['label' => 'ปัญหา',            'cols' => ['Subject']],
-        'cause'    => ['label' => 'สาเหตุ',            'cols' => ['Cause']],
-        'customer' => ['label' => 'ลูกค้า (รหัส / ชื่อ)', 'cols' => ['custno', 'custname']],
-        'prodno'   => ['label' => 'รหัสสินค้า',        'cols' => ['ProdNo'], 'exact' => true],
-        'lotno'    => ['label' => 'LotNo',            'cols' => ['LotNo'], 'exact' => true],
+        'complain' => ['label' => 'Complaint No.',          'cols' => ['ComplainNO'], 'exact' => true],
+        'customer' => ['label' => 'ชื่อลูกค้า / รหัสลูกค้า', 'cols' => ['custno', 'custname']],
+        'prodno'   => ['label' => 'รหัสสินค้า',              'cols' => ['ProdNo'], 'exact' => true],
+        'lotno'    => ['label' => 'Lot No.',                'cols' => ['LotNo'], 'exact' => true],
+        'subject'  => ['label' => 'ปัญหาที่พบ',              'cols' => ['Subject']],
+        'ncrno'    => ['label' => 'NCR No.',                'cols' => ['NCRNo'], 'exact' => true],
+        'cause'    => ['label' => 'สาเหตุ',                  'cols' => ['Cause']],
     ];
 
     /** ตัวเลือก "ทุกช่อง" = พฤติกรรมเดิม + สาเหตุ (เพิ่ม 08/12/2569) */
@@ -113,6 +114,9 @@ class ComplaintController extends Controller
                 }
             })
             ->when(in_array($request->offspec, ['0', '1'], true), fn ($q) => $q->where('nc.OffSpec', (int) $request->offspec))
+            // เตือนผลิต (11/12/2569 ตามที่ผู้ใช้สั่ง) — ใช่ = ProdAlert <> 0 · ไม่ใช่ = 0 หรือ NULL
+            ->when($request->prodalert === '1', fn ($q) => $q->where('nc.ProdAlert', '<>', 0))
+            ->when($request->prodalert === '0', fn ($q) => $q->where(fn ($w) => $w->whereNull('nc.ProdAlert')->orWhere('nc.ProdAlert', 0)))
             ->when($this->parseDate($request->date_from), fn ($q, $d) => $q->where('nc.NCRDate', '>=', $d.' 00:00:00'))
             ->when($this->parseDate($request->date_to), fn ($q, $d) => $q->where('nc.NCRDate', '<=', $d.' 23:59:59'));
     }

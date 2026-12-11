@@ -26,46 +26,58 @@
             <div class="col-12">
                 <div class="card">
                     <div class="card-header">
+                        {{-- แถบตัวกรองแบบพับได้ + ล้างตัวกรอง (11/12/2569 ตามที่ผู้ใช้สั่ง — แบบเดียวกับหน้า PL) --}}
+                        @include('production-planning.partials.filter-toggle', ['box' => 'ncFilterBox'])
+                        <div class="collapse" id="ncFilterBox">
+                        <div class="pt-3">
                         <div class="row g-2 align-items-center">
-                            {{-- ส่วนที่จะค้นหา + ช่องค้นหา (08/12/2569 ตามที่ผู้ใช้สั่ง) — ค้นเฉพาะส่วนที่เลือก --}}
-                            <div class="col-md-5">
+                            {{-- ส่วนที่จะค้นหา + ช่องค้นหา (08/12/2569) — ลำดับ/ป้ายตามรูปที่ผู้ใช้ส่งมา 11/12/2569 · ค่าเริ่มต้น = ALL --}}
+                            <div class="col-md-6">
                                 <div class="input-group">
-                                    <select id="searchField" class="form-select" style="max-width: 190px" title="ส่วนที่จะค้นหา">
+                                    <select id="searchField" class="form-select" style="max-width: 230px" title="คอลัมน์ที่ค้นหา">
+                                        <option value="">คอลัมน์ที่ค้นหา (ALL)</option>
                                         @foreach(\App\Http\Controllers\ComplaintController::SEARCH_FIELDS as $key => $f)
                                             <option value="{{ $key }}">{{ $f['label'] }}</option>
                                         @endforeach
-                                        <option value="">ทุกช่อง</option>
                                     </select>
-                                    <input id="searchInput" type="text" class="form-control" placeholder="คำค้นหา...">
+                                    <input id="searchInput" type="text" class="form-control" placeholder="คำค้นหา..."
+                                        data-fl-label="คำค้น" data-fl-prefix="#searchField">
                                 </div>
                             </div>
-                            <div class="col-md-2">
-                                <select id="searchDegree" class="form-select">
-                                    <option value="">ผล: ทั้งหมด</option>
+                            <div class="col-md-6">
+                                <div class="input-group">
+                                    <input id="searchDateFrom" type="text" class="form-control nc-filter-date" placeholder="วันที่ออก NCR ตั้งแต่"
+                                        data-fl-label="วันที่ออก NCR ตั้งแต่">
+                                    <input id="searchDateTo" type="text" class="form-control nc-filter-date" placeholder="ถึงวันที่"
+                                        data-fl-label="ถึงวันที่">
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <select id="searchDegree" class="form-select" data-fl-label="ผลตรวจสอบ">
+                                    <option value="">ผลตรวจสอบ (ALL)</option>
                                     <option value="__none">รอผล</option>
                                     @foreach($degrees as $key => $label)
                                         <option value="{{ $key }}">{{ $key }} = {{ $label }}</option>
                                     @endforeach
                                 </select>
                             </div>
-                            <div class="col-md-1">
-                                <select id="searchOffspec" class="form-select" title="Off Spec">
-                                    <option value="">Off Spec: ทั้งหมด</option>
+                            <div class="col-md-4">
+                                <select id="searchOffspec" class="form-select" title="OFF SPEC" data-fl-label="OFF SPEC">
+                                    <option value="">OFF SPEC (ALL)</option>
                                     <option value="1">ใช่</option>
                                     <option value="0">ไม่ใช่</option>
                                 </select>
                             </div>
-                            <div class="col-md-3">
-                                <div class="input-group">
-                                    <input id="searchDateFrom" type="text" class="form-control nc-filter-date" placeholder="วันที่ออก NCR ตั้งแต่">
-                                    <input id="searchDateTo" type="text" class="form-control nc-filter-date" placeholder="ถึงวันที่">
-                                </div>
+                            {{-- เตือนผลิต = nc.ProdAlert (11/12/2569 ตามที่ผู้ใช้สั่ง) --}}
+                            <div class="col-md-4">
+                                <select id="searchProdAlert" class="form-select" title="เตือนผลิต" data-fl-label="เตือนผลิต">
+                                    <option value="">เตือนผลิต (ALL)</option>
+                                    <option value="1">ใช่</option>
+                                    <option value="0">ไม่ใช่</option>
+                                </select>
                             </div>
-                            <div class="col-md-1">
-                                <button type="button" class="btn btn-label-secondary w-100" id="btn_reset" title="ล้างตัวกรอง">
-                                    <i class="ti ti-eraser"></i>
-                                </button>
-                            </div>
+                        </div>
+                        </div>
                         </div>
                     </div>
                     <div class="card-datatable table-responsive">
@@ -147,6 +159,7 @@
 @endsection
 
 @section('script')
+@include('production-planning.partials.filter-toggle-js')
 <script>
     var oTable;
     var searchTimer;
@@ -166,6 +179,7 @@
                     d.search_field = $('#searchField').val();
                     d.degree    = $('#searchDegree').val();
                     d.offspec   = $('#searchOffspec').val();
+                    d.prodalert = $('#searchProdAlert').val();
                     d.date_from = $('#searchDateFrom').val();
                     d.date_to   = $('#searchDateTo').val();
                 }
@@ -204,18 +218,22 @@
         clearTimeout(searchTimer);
         searchTimer = setTimeout(function () { oTable.draw(); }, 400);
     });
-    $(document).on('change', '#searchDegree, #searchOffspec', function () { oTable.draw(); });
+    $(document).on('change', '#searchDegree, #searchOffspec, #searchProdAlert', function () { oTable.draw(); });
     // เปลี่ยนส่วนที่ค้นหา: มีคำค้นอยู่ = ค้นใหม่ทันที · ไม่มี = รอพิมพ์
     $(document).on('change', '#searchField', function () {
         if ($.trim($('#searchInput').val()) !== '') oTable.draw();
         $('#searchInput').trigger('focus');
     });
-    $(document).on('click', '#btn_reset', function () {
+    // ล้างตัวกรอง — เรียกจากปุ่มบนแถบหัว (plInitFilterToggle, 11/12/2569)
+    function clearNcFilters() {
         $('#searchInput').val('');
         $('#searchField').prop('selectedIndex', 0);
-        $('#searchDegree, #searchOffspec').val('');
+        $('#searchDegree, #searchOffspec, #searchProdAlert').val('');
         document.querySelectorAll('.nc-filter-date').forEach(function (el) { if (el._flatpickr) el._flatpickr.clear(); });
         oTable.draw();
+    }
+    $(function () {
+        plInitFilterToggle({ box: '#ncFilterBox', table: '#dataTable', reset: clearNcFilters });
     });
 
     // ───────── Export Excel ─────────
