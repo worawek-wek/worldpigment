@@ -13,7 +13,8 @@
         table.data th { background-color: #e9ecef; text-align: center; }
         /* คอลัมน์ วันที่ลงแผน (inplan) พื้นน้ำเงิน — ให้เหมือนฝั่งเว็บ */
         table.data th.col-inplan, table.data td.col-inplan { background-color: #cfe2ff; color: #084298; }
-        .group-row td { background-color: #f1f3f5; font-weight: bold; }
+        /* หัวเครื่องจักร ตัวใหญ่ขึ้น (14/12/2569 ตามที่ผู้ใช้สั่ง) */
+        .group-row td { background-color: #f1f3f5; font-weight: bold; font-size: 11px; padding: 3px 4px; }
         .step-row td { background-color: #f8f9fa; font-style: italic; }
         /* เส้นแนวนอนภายในงานเดียวกัน (ระหว่างขั้นตอน และระหว่างขั้นตอนกับแถว planning) ให้บาง+จาง
            เพื่อให้อ่านว่าเป็นกลุ่มเดียวกัน — เส้นขอบนอก/แนวตั้งยังเป็น 1px ดำเหมือนเดิม */
@@ -24,6 +25,8 @@
         .warn-row td { background-color: #fff1f2; color: #dc2626; border-top: 0.4px solid #c7ccd1; }
         .warn-row .warn-note { color: #555; font-weight: normal; }
         .warn-icon { font-family: dejavusanscondensed; }
+        /* บล็อกเครื่องจักร: ไม่ตัดกลางบล็อก + เว้นระยะระหว่างบล็อก (14/12/2569) */
+        table.block { page-break-inside: avoid; margin-bottom: 14px; } /* gap ระหว่างเครื่องจักร (เพิ่ม 3 → 14px 14/12/2569) */
         .text-center { text-align: center; }
         .text-end { text-align: right; }
     </style>
@@ -43,39 +46,15 @@
 
     {{-- ตารางเต็มความกว้างกระดาษทั้ง CP (แนวนอน) และแผนกอื่น (แนวตั้ง) — คอลัมน์กำหนดความกว้างตายตัว
          ส่วน Remark เป็นคอลัมน์ยืดหยุ่นรับพื้นที่ที่เหลือ จึงเต็มหน้าพอดีเสมอ (2026-09-12) --}}
-    <table class="data">
-        <thead>
-            <tr>
-                {{-- ความกว้างแยก 2 โปรไฟล์ (2026-09-12):
-                     CP (แนวนอน) = มิลลิเมตรตายตัว รวมคอลัมน์อื่น ~254mm + Remark ยืดหยุ่นรับที่เหลือ → เต็มหน้า A4-L (~285mm)
-                     แผนกอื่น (แนวตั้ง) = % รวมคอลัมน์อื่น 88% + Remark ยืดหยุ่น 12% → เต็มหน้า A4 --}}
-                <th style="width: {{ $showProd ? '7mm' : '3%' }};">#</th>
-                <th class="col-inplan" style="width: {{ $showProd ? '18mm' : '9%' }};">วันที่ลงแผน</th>
-                <th style="width: {{ $showProd ? '18mm' : '9%' }};">Revise</th>
-                <th style="width: {{ $showProd ? '28mm' : '16%' }};">Cust Name</th>
-                <th style="width: {{ $showProd ? '18mm' : '9%' }};">เลขที่ใบเบิก</th>
-                <th style="width: {{ $showProd ? '24mm' : '12%' }};">PRODUCT NO</th>
-                <th style="width: {{ $showProd ? '16mm' : '8%' }};">LOT</th>
-                <th style="width: {{ $showProd ? '18mm' : '9%' }};">น้ำหนักออเดอร์</th>
-                <th style="width: {{ $showProd ? '12mm' : '7%' }};">TP</th>
-                @if($showProd)
-                <th style="width: 16mm;">Resin</th>
-                <th style="width: 11mm;">Temp</th>
-                <th style="width: 14mm;">CODE</th>
-                <th style="width: 14mm;">Packaging</th>
-                <th style="width: 11mm;">Batch</th>
-                <th style="width: 16mm;">สุ่มตัวอย่าง</th>
-                @endif
-                {{-- รอบการผลิต ย้ายมาไว้ก่อน Remark (2026-09-14) --}}
-                <th style="width: {{ $showProd ? '13mm' : '6%' }};">รอบการผลิต</th>
-                {{-- Remark = คอลัมน์ยืดหยุ่น (ไม่กำหนดความกว้าง) รับพื้นที่ที่เหลือของตาราง
-                     — กันคอลัมน์สุดท้ายหายเมื่อผลรวมความกว้างคอลัมน์อื่นชนขอบตาราง (2026-09-12) --}}
-                <th>Remark</th>
-            </tr>
-        </thead>
+    {{-- 1 เครื่องจักร = 1 ตาราง + page-break-inside: avoid (14/12/2569 ตามที่ผู้ใช้สั่ง)
+         บล็อกที่ไม่พอพื้นที่ที่เหลือของหน้า → ขึ้นหน้าใหม่ทั้งบล็อก (ไม่ตัดกลางเครื่อง)
+         บล็อกที่ยาวเกิน 1 หน้าเต็ม → ตัดข้ามหน้าตามปกติ (tableMinSizePriority + shrink_tables_to_fit=1 ใน machinePdf())
+         หัวคอลัมน์พิมพ์ซ้ำทุกบล็อก เพราะบล็อกไหนก็อาจขึ้นต้นหน้าใหม่ --}}
+    @php $rownum = 0; @endphp
+    @forelse($sec['blocks'] as $group)
+    <table class="data block">
+        @include('production-planning.report.partials.machine-pdf-head')
         <tbody>
-            @php $rownum = 0; @endphp
-            @forelse($sec['blocks'] as $group)
                 @php $machineLabel = $group['machine'] !== '' ? $group['machine'] : 'ไม่ระบุเครื่องจักร'; $groupSum = 0; @endphp
                 <tr class="group-row">
                     <td colspan="{{ $showProd ? 17 : 11 }}">เครื่องจักร: {{ $machineLabel }}@if(!empty($group['speed_rpm'])) (Speed RPM: {{ $group['speed_rpm'] }})@endif</td>
@@ -135,13 +114,18 @@
                     <td class="text-end">{{ number_format($groupSum, 2) }}</td>
                     <td colspan="{{ $showProd ? 9 : 3 }}"></td>
                 </tr>
-            @empty
+        </tbody>
+    </table>
+    @empty
+    <table class="data">
+        @include('production-planning.report.partials.machine-pdf-head')
+        <tbody>
                 <tr>
                     <td colspan="{{ $showProd ? 17 : 11 }}" class="text-center" style="padding: 14px;">ไม่พบข้อมูลตามเงื่อนไขที่เลือก</td>
                 </tr>
-            @endforelse
         </tbody>
     </table>
+    @endforelse
     </div>
 @endforeach
 </body>

@@ -169,7 +169,8 @@
             <table class="table table-striped table-hover table-sm align-middle">
                 <thead class="table-light">
                     <tr>
-                        <th class="text-center" style="width:40px">#</th>
+                        {{-- คอลัมน์จัดการย้ายมาซ้ายสุด (14/12/2569 ตามที่ผู้ใช้สั่ง) --}}
+                        <th class="text-center" style="width:80px">จัดการ</th>
                         <th>เลขที่ใบเบิก</th>
                         <th>Item No.</th>
                         {{-- <th class="text-center">Quantity</th> --}}
@@ -179,13 +180,20 @@
                         <th class="text-center">วันที่ส่งสินค้า</th>
                         <th class="text-center">Machine No.</th>
                         <th class="text-center">สถานะ</th>
-                        <th class="text-center" style="width:80px">จัดการ</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($planning_header->plannings as $item)
                     <tr>
-                        <td class="text-center">{{ $loop->iteration }}</td>
+                        <td class="text-center">
+                            <button type="button"
+                                    class="btn btn-sm btn-icon btn-warning btn_edit_planning_item"
+                                    data-planning_id="{{ $item->id }}"
+                                    data-planning_header_id="{{ $planning_header->id }}"
+                                    title="แก้ไข Planning">
+                                <i class="ti ti-pencil text-white ti-sm"></i>
+                            </button>
+                        </td>
                         {{-- เลขที่ใบเบิก: ดึงจากเลขที่ใบแดง (red_bill_code) ของแต่ละ planning (10/08/2569) --}}
                         <td>{{ $item->red_bill_code ?? '-' }}</td>
                         <td>{{ $item->itemno ?? '-' }}</td>
@@ -209,19 +217,10 @@
                                 <span class="badge bg-label-warning">ยังไม่ปิดงาน</span>
                             @endif
                         </td>
-                        <td class="text-center">
-                            <button type="button"
-                                    class="btn btn-sm btn-icon btn-warning btn_edit_planning_item"
-                                    data-planning_id="{{ $item->id }}"
-                                    data-planning_header_id="{{ $planning_header->id }}"
-                                    title="แก้ไข Planning">
-                                <i class="ti ti-pencil text-white ti-sm"></i>
-                            </button>
-                        </td>
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="9" class="text-center text-muted py-4">
+                        <td colspan="8"class="text-center text-muted py-4">
                             <i class="ti ti-inbox ti-lg d-block mb-1 opacity-50"></i>
                             ยังไม่มีรายการ Planning
                         </td>

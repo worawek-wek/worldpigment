@@ -593,6 +593,11 @@ class ReportController extends Controller
             'margin_right'  => 6,
             'margin_top'    => 8,
             'margin_bottom' => 8,
+            // บล็อกเครื่องจักร (table.block page-break-inside:avoid) ไม่พอหน้า → ขึ้นหน้าใหม่ทั้งบล็อก (14/12/2569)
+            //   shrink_tables_to_fit = 1 → ห้ามย่อตารางให้ยัดลงหน้า (ค่าเริ่มต้น 1.4 จะย่อตัวอักษรแทนการย้ายหน้า)
+            //   tableMinSizePriority  → บล็อกที่ยาวเกิน 1 หน้าเต็ม ตัดข้ามหน้าตามปกติ (ไม่ย่อ)
+            'shrink_tables_to_fit' => 1,
+            'tableMinSizePriority' => true,
         ]);
         $mpdf->autoScriptToLang = true;
         $mpdf->autoLangToFont   = true;
