@@ -37,7 +37,7 @@
                     <small class="text-body-secondary fw-normal">ก.ก.</small>
                 </th>
                 {{-- ราคาขาย = morder.price (ราคาของทั้งใบ) — 14/12/2569 ตามที่ผู้ใช้สั่ง
-                     ใบที่ยังไม่อนุมัติ/ใบจอง แสดงสีเทา + ป้ายบอก --}}
+                     แสดงเฉพาะใบที่อนุมัติแล้ว ใบอื่น = "-" --}}
                 <th class="align-middle text-end th-sort{{ $sortActive('price') }}" data-sort="price">
                     ราคาขาย {!! $sortIcon('price') !!}
                     <br>
@@ -119,14 +119,9 @@
                     </td>
 
                     <td class="text-end{{ $sortActive('price') }}">
-                        @if ((float) $row->price > 0)
-                            @if ($row->appv_status === 'approved')
-                                <strong>{{ number_format((float) $row->price, 2) }}</strong>
-                            @else
-                                <span class="text-muted">{{ number_format((float) $row->price, 2) }}</span>
-                                <br>
-                                <small class="text-muted">{{ $row->appv_status === 'reserve' ? 'ใบจอง' : 'ยังไม่อนุมัติ' }}</small>
-                            @endif
+                        {{-- แสดงเฉพาะใบที่อนุมัติแล้ว (14/12/2569 ตามที่ผู้ใช้สั่ง) --}}
+                        @if ($row->appv_status === 'approved' && (float) $row->price > 0)
+                            <strong>{{ number_format((float) $row->price, 2) }}</strong>
                         @else
                             <span class="text-muted">-</span>
                         @endif

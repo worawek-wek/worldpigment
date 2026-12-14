@@ -44,6 +44,21 @@
             value="{{ $machine?->group }}" placeholder="กรอกประเภท/กลุ่ม (ถ้ามี)">
     </div>
 
+    {{-- ลำดับแสดงผล = machine.sort (เลขเต็ม 1..N เรียงต่อกัน) — 14/12/2569 ตามที่ผู้ใช้สั่ง --}}
+    <div class="mb-2">
+        <label class="form-label" for="machine_sort">ลำดับ</label>
+        <input type="number" class="form-control" id="machine_sort" name="sort" min="1"
+            max="{{ $machine ? $total : $total + 1 }}" step="1" value="{{ $machine?->sort }}">
+        <div class="form-text">
+            ทั้งหมด {{ number_format($total) }} เครื่อง ·
+            @if ($machine)
+                เปลี่ยนเลขแล้วเครื่องนี้จะย้ายไปลำดับนั้น เครื่องอื่นเลื่อนตาม
+            @else
+                เว้นว่าง = ต่อท้ายลำดับสุดท้าย
+            @endif
+        </div>
+    </div>
+
     <div class="d-flex justify-content-end gap-2">
         <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">ยกเลิก</button>
         <button type="button" class="btn btn-primary" id="btn_machine_save">

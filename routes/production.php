@@ -146,6 +146,7 @@ Route::prefix('production-planning')->group(function () {
     Route::get('/machine/edit', [MachineController::class, 'edit'])->name('machine.edit');
     Route::post('/machine/store', [MachineController::class, 'store'])->name('machine.store');
     Route::post('/machine/delete', [MachineController::class, 'destroy'])->name('machine.delete');
+    Route::post('/machine/reorder', [MachineController::class, 'reorder'])->name('machine.reorder'); // ลากจัดลำดับ (14/12/2569)
 
     // วิธีการผลิต (Production Method — master)
     Route::get('/prod-method', [ProdMethodController::class, 'index'])->name('prodmethod.index');

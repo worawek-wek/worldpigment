@@ -138,6 +138,8 @@ class ReportController extends Controller
                 \Illuminate\Support\Facades\DB::raw('(SELECT m.speed_rpm FROM machine m WHERE m.MBX = tb_planning.machine_no LIMIT 1) AS speed_rpm'),
                 // กลุ่มเครื่องจักร: machine.`group` (reserved word ต้อง backtick ใน raw SQL) — ใช้เรียงเครื่องใน PDF (2026-09-02)
                 \Illuminate\Support\Facades\DB::raw('(SELECT m.`group` FROM machine m WHERE m.MBX = tb_planning.machine_no LIMIT 1) AS machine_group'),
+                // ลำดับเครื่องจักร (machine.sort จากเมนูจัดการเครื่องจักร) — ใช้เรียงเครื่องต่อจากแผนก (14/12/2569)
+                \Illuminate\Support\Facades\DB::raw('(SELECT m.sort FROM machine m WHERE m.MBX = tb_planning.machine_no LIMIT 1) AS machine_sort'),
             ])
             ->when(!empty($company), fn ($q) => $q->where('tb_planning.company', $company))
             ->when(!empty($machine_no), fn ($q) => $q->where('tb_planning.machine_no', $machine_no))
@@ -277,17 +279,18 @@ class ReportController extends Controller
 
                 return [
                     'machine'   => $machine,
+                    'company'   => (string) ($sorted->first()->company ?? ''),
+                    // ลำดับเครื่องจักร (machine.sort) — ไม่มีในตาราง machine = null (ไปท้ายแผนก)
+                    'sort'      => $sorted->first()->machine_sort === null ? null : (int) $sorted->first()->machine_sort,
                     'min'       => $minKey ?: null,
                     // Speed (RPM) ต่อเครื่องจักร — ทุก item ในกลุ่มเดียวกันมีค่าเท่ากัน จึงหยิบจากตัวแรก
                     'speed_rpm' => $sorted->first()->speed_rpm ?? null,
                     'items'     => $sorted,
                 ];
             })
-            // เรียงลำดับกลุ่มตาม inplan เก่าสุดในกลุ่ม (กลุ่มที่ไม่มีวันที่ไปท้ายสุด)
-            ->sort(function ($a, $b) use ($compareInplan) {
-                $c = $compareInplan($a['min'], $b['min']);
-                return $c !== 0 ? $c : strcmp((string) $a['machine'], (string) $b['machine']);
-            })
+            // เรียงลำดับกลุ่มเครื่อง (14/12/2569 ตามที่ผู้ใช้สั่ง):
+            //   แผนก → machine.sort → inplan เก่าสุดในกลุ่ม → ชื่อเครื่อง
+            ->sort([self::class, 'compareMachineBlocks'])
             ->values();
 
         return [
@@ -301,6 +304,52 @@ class ReportController extends Controller
                 'search'     => $search,
             ],
         ];
+    }
+
+    // เปรียบเทียบบล็อกเครื่องจักร 2 บล็อก (14/12/2569 ตามที่ผู้ใช้สั่ง):
+    //   1) แผนก (company) ตามตัวอักษร — ว่างท้ายสุด
+    //   2) ลำดับเครื่องจักร machine.sort น้อยก่อน — เครื่องที่ไม่มีในตาราง machine ท้ายสุด
+    //   3) inplan เก่าสุดของบล็อก (min) — ไม่มีวันที่ท้ายสุด
+    //   4) ชื่อเครื่อง (machine_no)
+    public static function compareMachineBlocks(array $a, array $b): int
+    {
+        $da = (string) ($a['company'] ?? '');
+        $db = (string) ($b['company'] ?? '');
+        if ($da !== $db) {
+            if ($da === '') {
+                return 1;
+            }
+            if ($db === '') {
+                return -1;
+            }
+            return strcmp($da, $db);
+        }
+
+        $sa = $a['sort'] ?? null;
+        $sb = $b['sort'] ?? null;
+        if ($sa !== $sb) {
+            if ($sa === null) {
+                return 1;
+            }
+            if ($sb === null) {
+                return -1;
+            }
+            return $sa <=> $sb;
+        }
+
+        $ma = $a['min'] ?: null;
+        $mb = $b['min'] ?: null;
+        if ($ma !== $mb) {
+            if ($ma === null) {
+                return 1;
+            }
+            if ($mb === null) {
+                return -1;
+            }
+            return strcmp($ma, $mb);
+        }
+
+        return strcmp((string) $a['machine'], (string) $b['machine']);
     }
 
     // จัดบล็อกเครื่องจักร (จาก buildMachineReport) เป็น section ต่อคู่ "แผนก (company) + หน่วยย่อย (group)"
@@ -319,20 +368,8 @@ class ReportController extends Controller
             })
             ->groupBy(fn ($blk) => $blk['company'].'||'.$blk['machine_group'])
             ->map(function ($blocks) {
-                $blocks = $blocks->sort(function ($a, $b) {
-                    $ma = $a['min'];
-                    $mb = $b['min'];
-                    if ($ma === $mb) {
-                        return 0;
-                    }
-                    if (!$ma) {
-                        return 1;
-                    }
-                    if (!$mb) {
-                        return -1;
-                    }
-                    return strcmp($ma, $mb);
-                })->values();
+                // ภายใน section: machine.sort → inplan เก่าสุด → ชื่อเครื่อง (14/12/2569)
+                $blocks = $blocks->sort([self::class, 'compareMachineBlocks'])->values();
 
                 $first = $blocks->first();
 

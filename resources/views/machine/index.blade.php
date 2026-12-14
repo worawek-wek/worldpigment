@@ -49,7 +49,12 @@
                                     @endforeach
                                 </select>
                             </div>
-                            <div class="col-md-2 ms-auto text-end">
+                            <div class="col-md-3 ms-auto text-end">
+                                {{-- โผล่เมื่อคลิกเรียงคอลัมน์อื่นอยู่ — กดแล้วกลับไปเรียงตามลำดับที่ลากจัดไว้ (14/12/2569) --}}
+                                <button type="button" class="btn btn-label-secondary d-none me-1" id="btn_sort_reset"
+                                    title="กลับไปเรียงตามลำดับที่จัดไว้ (ลากจัดลำดับได้)">
+                                    <i class="ti ti-arrows-sort me-1"></i> เรียงตามลำดับ
+                                </button>
                                 <button type="button" class="btn btn-primary" id="btn_add"
                                     data-bs-target="#machineModal">
                                     <i class="ti ti-plus me-1"></i> เพิ่มเครื่องจักร
@@ -65,6 +70,7 @@
                                 <thead class="table-light">
                                     <tr>
                                         <th class="col-2">จัดการ</th>
+                                        <th class="mc-col-drag">ลำดับ</th>
                                         <th class="col-2">แผนก</th>
                                         <th class="col-2">เครื่องจักร (MBX)</th>
                                         <th class="col-3">Speed RPM</th>
@@ -101,6 +107,7 @@
 @endsection
 
 @section('script')
+<script src="{{ asset('assets/vendor/libs/sortablejs/sortable.js') }}"></script>
 <script>
 
     var oTable;
@@ -128,17 +135,78 @@
                 // จัดการอยู่ซ้ายสุด + เอาคอลัมน์ลำดับ (#) ออก (03/12/2569 ตามที่ผู้ใช้สั่ง) — <th> ต้องเรียงตรงกัน
                 // (แผนก/MBX ยังเป็น index 1/2 → order เดิมใช้ได้)
                 { 'className': "text-center", data: 'btnedit', name: 'btnedit', orderable: false, searchable: false },
+                // ที่จับลากจัดลำดับ (14/12/2569) — ไม่ให้คลิกเรียง (ใช้ปุ่ม "เรียงตามลำดับ" แทน)
+                { 'className': "text-center", data: 'drag', name: 'sort', orderable: false, searchable: false },
                 { 'className': "text-center", data: 'dept', name: 'dept', orderable: true },
                 { 'className': "text-center", data: 'MBX', name: 'MBX', orderable: true },
                 { 'className': "text-center", data: 'speed_rpm', name: 'speed_rpm', orderable: true, searchable: false },
                 { 'className': "text-center", data: 'group', name: 'group', orderable: true, searchable: false },
             ],
-            // เริ่มต้นเรียงตามแผนก แล้วตามด้วยเครื่องจักร (เหมือนลำดับเดิมที่เคย hard-code ใน controller)
-            order: [
-                [1, 'asc'],
-                [2, 'asc']
-            ],
+            // เริ่มต้น = ลำดับที่ลากจัดไว้ (server เรียง sort → id เมื่อไม่มี order ส่งไป) — 14/12/2569
+            // เดิมเรียงแผนก → MBX
+            order: [],
+            drawCallback: function() {
+                initMachineSortable();
+            },
         });
+    });
+
+    // ===== ลากจัดลำดับ (14/12/2569 ตามที่ผู้ใช้สั่ง) =====
+    // ลากได้เฉพาะตอนเรียงตามลำดับที่จัดไว้ (ไม่ได้คลิกเรียงคอลัมน์อื่น) — ลากภายในหน้าที่แสดงอยู่
+    var machineSortable = null;
+
+    function machineSortedByColumn() {
+        return oTable && oTable.order().length > 0;
+    }
+
+    function initMachineSortable() {
+        if (machineSortable) {
+            machineSortable.destroy();
+            machineSortable = null;
+        }
+
+        var byColumn = machineSortedByColumn();
+        $('#dataTable').toggleClass('mc-drag-off', byColumn);
+        $('#btn_sort_reset').toggleClass('d-none', !byColumn);
+
+        var tbody = document.querySelector('#dataTable tbody');
+        if (byColumn || !tbody || typeof Sortable === 'undefined' || !$('#dataTable .mc-handle').length) {
+            return;
+        }
+
+        machineSortable = Sortable.create(tbody, {
+            handle: '.mc-handle',
+            draggable: 'tr',
+            animation: 150,
+            ghostClass: 'mc-ghost',
+            onEnd: function(evt) {
+                if (evt.oldIndex === evt.newIndex) return;
+
+                var ids = $('#dataTable tbody .mc-handle').map(function() {
+                    return $(this).data('id');
+                }).get();
+
+                $.ajax({
+                    url: "{{ route('machine.reorder') }}",
+                    method: "POST",
+                    dataType: 'json',
+                    data: { _token: "{{ csrf_token() }}", ids: ids },
+                    success: function() {
+                        oTable.draw(false);
+                    },
+                    error: function(xhr) {
+                        Swal.fire({ icon: 'error', title: 'บันทึกลำดับไม่สำเร็จ',
+                            text: xhr.responseJSON?.message || 'เกิดข้อผิดพลาด กรุณาลองใหม่' });
+                        oTable.draw(false); // โหลดลำดับจริงกลับมา
+                    }
+                });
+            }
+        });
+    }
+
+    $(document).on('click', '#btn_sort_reset', function(e){
+        e.preventDefault();
+        oTable.order([]).draw();
     });
 
     $(document).on('keyup', '#searchInput', function(e){
@@ -265,6 +333,15 @@
 </script>
 
 <style>
+    /* ลากจัดลำดับ (14/12/2569) */
+    #dataTable .mc-col-drag { width: 80px; }
+    #dataTable .mc-sort-no { display: inline-block; min-width: 1.75rem; margin-left: .25rem;
+        font-weight: 600; vertical-align: middle; }
+    #dataTable .mc-handle { cursor: grab; font-size: 1.25rem; color: #8592a3; }
+    #dataTable .mc-handle:active { cursor: grabbing; }
+    #dataTable.mc-drag-off .mc-handle { opacity: .25; cursor: not-allowed; }
+    #dataTable tr.mc-ghost { background: #e7f4f4 !important; }
+
     .modalHeadDecor .modal-header {
         padding: 0;
     }
