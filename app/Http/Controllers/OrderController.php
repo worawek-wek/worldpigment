@@ -158,6 +158,7 @@ class OrderController extends Controller
             'Company'    => 'morder.Company',
             'item_count' => 'agg.item_count',
             'total_prod' => 'agg.total_prod',
+            'price'      => 'morder.price',   // ราคาขาย (14/12/2569)
         ];
         $sortKey = (string) $request->sort_col;
         $sortKey = isset($sortable[$sortKey]) ? $sortKey : 'Mdate';   // default = วันที่สั่ง

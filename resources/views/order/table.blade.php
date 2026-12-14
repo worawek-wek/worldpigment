@@ -36,6 +36,13 @@
                     <br>
                     <small class="text-body-secondary fw-normal">ก.ก.</small>
                 </th>
+                {{-- ราคาขาย = morder.price (ราคาของทั้งใบ) — 14/12/2569 ตามที่ผู้ใช้สั่ง
+                     ใบที่ยังไม่อนุมัติ/ใบจอง แสดงสีเทา + ป้ายบอก --}}
+                <th class="align-middle text-end th-sort{{ $sortActive('price') }}" data-sort="price">
+                    ราคาขาย {!! $sortIcon('price') !!}
+                    <br>
+                    <small class="text-body-secondary fw-normal">บาท/ก.ก.</small>
+                </th>
                 {{-- สถานะการอนุมัติ (19/09/2569) — คิดที่ SQL เป็น alias `appv_status`
                      ไม่ได้ทำ sort เพราะยังไม่มีใน whitelist ของ datatable() --}}
                 <th class="align-middle text-center" style="width: 110px;">สถานะ</th>
@@ -111,6 +118,20 @@
                         @endif
                     </td>
 
+                    <td class="text-end{{ $sortActive('price') }}">
+                        @if ((float) $row->price > 0)
+                            @if ($row->appv_status === 'approved')
+                                <strong>{{ number_format((float) $row->price, 2) }}</strong>
+                            @else
+                                <span class="text-muted">{{ number_format((float) $row->price, 2) }}</span>
+                                <br>
+                                <small class="text-muted">{{ $row->appv_status === 'reserve' ? 'ใบจอง' : 'ยังไม่อนุมัติ' }}</small>
+                            @endif
+                        @else
+                            <span class="text-muted">-</span>
+                        @endif
+                    </td>
+
                     <td class="text-center">
                         @php
                             // ป้าย/สี มาจาก OrderController::APPV_STATUSES (ส่งมาเป็น $appv_statuses)
@@ -131,7 +152,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="9" class="text-center py-5 text-muted">
+                    <td colspan="10" class="text-center py-5 text-muted">
                         <i class="ti ti-database-off fs-2 d-block mb-2 opacity-50"></i>
                         ไม่พบข้อมูลที่ตรงกับเงื่อนไข
                     </td>
