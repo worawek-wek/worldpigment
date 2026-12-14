@@ -879,7 +879,7 @@
             var head = '';
             cols.forEach(function(c){
                 var rc = revClasses(c.key, edges);
-                head += '<th class="text-center'+(rc?' '+rc:'')+'">'+esc(c.label)+'</th>';
+                head += '<th class="text-center'+(rc?' '+rc:'')+'">'+esc(curLabel(c.label))+'</th>';
             });
             head += '<th width="46" class="text-center">ลบ</th>';
             $('#quotationItemsHead').html(head);
@@ -903,7 +903,7 @@
                         if (c.key === 'price_vat'){
                             body += '<td'+tdcls+'><input type="text" class="'+cls+' qitem-readonly"'
                                  +  ' value="'+esc(val)+'" readonly tabindex="-1"'
-                                 +  ' title="คำนวณอัตโนมัติจากราคา (VAT '+(VAT_RATE*100)+'%)"></td>';
+                                 +  ' title="'+(isUsdQuote() ? 'ลูกค้าต่างประเทศ (USD) — ไม่คิด VAT' : 'คำนวณอัตโนมัติจากราคา (VAT '+(VAT_RATE*100)+'%)')+'"></td>';
                             return;
                         }
                         var numAttr = c.num ? ' inputmode="decimal" autocomplete="off"' : '';
@@ -1046,11 +1046,22 @@
             qAutoGrow($in[0]);   // ตั้งค่าด้วย .val() ไม่ยิง event ต้องสั่งขยายเอง
         }
 
+        // ── ลูกค้าต่างประเทศ (รหัสขึ้นต้น E) = สกุลเงิน USD + ไม่คิด VAT (14/12/2569) ──
+        //  ฝั่ง server ตัด VAT ทิ้งตอนบันทึก + ตัดคอลัมน์ VAT ออกจาก PDF อยู่แล้ว (QuotationController::isUsdCustomer)
+        function isUsdQuote(){
+            return String($('#q_Custid').val() || '').trim().toUpperCase().charAt(0) === 'E';
+        }
+        // หัวคอลัมน์ราคา บาท/THB → USD เมื่อเป็นลูกค้า E
+        function curLabel(label){
+            label = String(label == null ? '' : label);
+            return isUsdQuote() ? label.replace(/บาท|THB/g, 'USD') : label;
+        }
+
         function recalcVat(idx){
             var row = currentItems[idx];
             if (!row || !vatColShown()) return;
             var base = vatBase(row);
-            var val  = (base === null) ? '' : vatOf(base).toFixed(2);
+            var val  = (base === null || isUsdQuote()) ? '' : vatOf(base).toFixed(2);
             if (String(row.price_vat == null ? '' : row.price_vat) === val) return;
             row.price_vat = val;
             setCellInput(idx, 'price_vat', val);
@@ -1124,8 +1135,11 @@
         // ────────────────────────────────────────────────────────
         // เรียกจาก oninput → debounce กันยิง AJAX ทุกตัวอักษร, ไม่เด้ง popup ระหว่างพิมพ์
         var custLookupTimer = null, custLookupXhr = null;
+        var lastUsdQuote = null;
         function lookupCustomer(code){
             code = (code || '').trim();
+            // สลับระหว่างลูกค้า E (USD ไม่มี VAT) กับลูกค้าทั่วไป → วาดหัวตาราง/ช่อง VAT ใหม่ (14/12/2569)
+            if (lastUsdQuote !== isUsdQuote()){ lastUsdQuote = isUsdQuote(); renderItems(); }
             clearTimeout(custLookupTimer);
             if (!code){ $('#q_CustName').val(''); return; }
             custLookupTimer = setTimeout(function(){

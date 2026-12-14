@@ -398,6 +398,7 @@ class QuotationController extends Controller
         $data = $this->loadQuotation($row);
         // ตอนพิมพ์: โชว์เฉพาะคอลัมน์ที่มีการกรอกจริง (col_config ใน DB ไม่ถูกแตะ)
         $data['colConfig'] = $this->pruneEmptyCols($data['colConfig'], $data['items']);
+        $data['colConfig'] = $this->currencyColConfig($data['colConfig'], $row->Custid ?? null);
         return view('quotation.print', $data);
     }
 
@@ -466,7 +467,7 @@ class QuotationController extends Controller
             'pdtype'      => $pdtype,
             'isRevision'  => $isRevision,
             // ตอนพิมพ์: โชว์เฉพาะคอลัมน์ที่มีการกรอกจริง (ให้ตรงกับหน้าพิมพ์จริง)
-            'colConfig'   => $this->pruneEmptyCols($colConfig, $itemsForView),
+            'colConfig'   => $this->currencyColConfig($this->pruneEmptyCols($colConfig, $itemsForView), $header->Custid ?? null),
             'colRegistry' => $reg,
             'otherNotes'  => $otherNotes,
             'empName'     => $emp['name'],
@@ -508,7 +509,7 @@ class QuotationController extends Controller
             $header['created_at'] = $header['updated_at'] = now();
             DB::table('qmast')->insert($header);
 
-            $this->saveItems($qno, $items);
+            $this->saveItems($qno, $items, self::isUsdCustomer($header['Custid'] ?? null));
 
             DB::commit();
             return response()->json(['ok' => true, 'qno' => $qno]);
@@ -548,7 +549,7 @@ class QuotationController extends Controller
             // แทนที่รายการทั้งชุด: ลบของเดิม (รวมราคาแยกย่อย) แล้ว insert ใหม่
             DB::table('qdetail')->whereRaw('TRIM(Qno) = ?', [$qno])->delete();
             DB::table('qdetail_ext')->whereRaw('TRIM(Qno) = ?', [$qno])->delete();
-            $this->saveItems($qno, $items);
+            $this->saveItems($qno, $items, self::isUsdCustomer($header['Custid'] ?? $row->Custid));
 
             DB::commit();
             return response()->json(['ok' => true, 'qno' => $qno]);
@@ -966,6 +967,40 @@ class QuotationController extends Controller
      * @param array $colConfig  คอลัมน์ที่ตั้งไว้ของใบนี้
      * @param iterable $items   รายการสินค้า (แต่ละตัวมี ->cells)
      */
+    /**
+     * ลูกค้าต่างประเทศ = รหัสลูกค้าขึ้นต้นด้วย E (เช่น E1019) — 14/12/2569 ตามที่ผู้ใช้สั่ง
+     * ใบเสนอราคาของลูกค้ากลุ่มนี้ใช้สกุลเงิน USD และไม่มี VAT
+     */
+    public static function isUsdCustomer($custid): bool
+    {
+        return strtoupper(substr(trim((string) $custid), 0, 1)) === 'E';
+    }
+
+    /**
+     * ปรับคอลัมน์ตอนพิมพ์ตามสกุลเงินของลูกค้า (14/12/2569)
+     * ลูกค้า E: ตัดคอลัมน์ "รวม Vat" (price_vat) ออก + หัวคอลัมน์ บาท/THB → USD
+     * ลูกค้าอื่น: คืนค่าเดิม · ไม่แตะ col_config ใน DB
+     */
+    private function currencyColConfig(array $colConfig, $custid): array
+    {
+        if (!self::isUsdCustomer($custid)) {
+            return $colConfig;
+        }
+        $out = [];
+        foreach ($colConfig as $c) {
+            if (($c['key'] ?? null) === 'price_vat') {
+                continue;
+            }
+            foreach (['label', 'label_en'] as $f) {
+                if (isset($c[$f])) {
+                    $c[$f] = str_replace(['บาท', 'THB'], 'USD', $c[$f]);
+                }
+            }
+            $out[] = $c;
+        }
+        return $out ?: $colConfig;
+    }
+
     private function pruneEmptyCols(array $colConfig, $items): array
     {
         $out = [];
@@ -1202,8 +1237,16 @@ class QuotationController extends Controller
      * บันทึกรายการสินค้า (qdetail + qdetail_ext) — Qseq เป็นเลข running ทั้งระบบ (max+1 ต่อแถว)
      * รับ items ที่ parse แล้ว (array) ; ข้ามแถวว่างเปล่า
      */
-    private function saveItems(string $qno, array $items): void
+    private function saveItems(string $qno, array $items, bool $noVat = false): void
     {
+        // ลูกค้าต่างประเทศ (รหัสขึ้นต้น E) = ไม่มี VAT → ไม่เก็บ "รวม Vat" (14/12/2569)
+        if ($noVat) {
+            foreach ($items as &$it) {
+                $it['price_vat'] = null;
+            }
+            unset($it);
+        }
+
         $seq = (int) DB::table('qdetail')->max('Qseq');
 
         $base = [];
