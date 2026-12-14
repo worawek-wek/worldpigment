@@ -90,16 +90,16 @@
 
                             {{-- วันที่เริ่ม (ค่าเริ่มต้น = วันนี้) — flatpickr โชว์ d/m/Y แต่ค่าจริง (value) ยังเป็น Y-m-d --}}
                             <div class="col-md-2">
-                                <label class="form-label mb-1 small text-muted">วันที่เริ่ม</label>
-                                <input id="searchDateStart" data-fl-label="วันที่เริ่ม" data-fl-default="{{ now()->format('Y-m-d') }}" type="text" class="form-control flatpickr-date"
+                                <label class="form-label mb-1 small text-muted">วันที่เริ่ม (Inplan)</label>
+                                <input id="searchDateStart" data-fl-label="วันที่เริ่ม (Inplan)" data-fl-default="{{ now()->format('Y-m-d') }}" type="text" class="form-control flatpickr-date"
                                     autocomplete="off" placeholder="วว/ดด/ปปปป"
                                     value="{{ now()->format('Y-m-d') }}">
                             </div>
 
                             {{-- วันที่ถึง (ค่าเริ่มต้น = วันนี้) — flatpickr โชว์ d/m/Y แต่ค่าจริง (value) ยังเป็น Y-m-d --}}
                             <div class="col-md-2">
-                                <label class="form-label mb-1 small text-muted">วันที่ถึง</label>
-                                <input id="searchDateEnd" data-fl-label="วันที่ถึง" data-fl-default="{{ now()->format('Y-m-d') }}" type="text" class="form-control flatpickr-date"
+                                <label class="form-label mb-1 small text-muted">วันที่ถึง (Inplan)</label>
+                                <input id="searchDateEnd" data-fl-label="วันที่ถึง (Inplan)" data-fl-default="{{ now()->format('Y-m-d') }}" type="text" class="form-control flatpickr-date"
                                     autocomplete="off" placeholder="วว/ดด/ปปปป"
                                     value="{{ now()->format('Y-m-d') }}">
                             </div>
