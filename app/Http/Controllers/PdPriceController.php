@@ -197,7 +197,7 @@ class PdPriceController extends Controller
         if (!$parsed['rows']) {
             return response()->json([
                 'status'  => 422,
-                'message' => 'ไม่พบข้อมูลราคาทุนในไฟล์ — รองรับไฟล์ .sql (INSERT INTO … VALUES) หรือ .csv/.txt (รหัส, ราคา)',
+                'message' => $parsed['fatal'] ?? 'ไม่พบข้อมูลราคาทุนในไฟล์ — รองรับไฟล์ .sql (INSERT INTO pdprice … VALUES) หรือ .csv/.txt (รหัส, ราคา)',
                 'errors'  => array_slice($parsed['errors'], 0, 20),
             ]);
         }
@@ -241,6 +241,7 @@ class PdPriceController extends Controller
                 'fileRows'  => $parsed['count'],
                 'valid'     => count($parsed['rows']),
                 'dupInFile' => $parsed['dup'],
+                'skipped'   => $parsed['skipped'] ?? [],
                 'add'       => $add,
                 'update'    => $update,
                 'same'      => $same,
@@ -377,13 +378,23 @@ class PdPriceController extends Controller
 
         $lines = explode("\n", $content);
 
+        $skipped = [];
         if (stripos($content, 'INSERT INTO') !== false) {
-            $format = 'SQL';
+            $format  = 'SQL';
+            $matched = 0;
             foreach ($lines as $i => $line) {
                 $pos = stripos($line, 'VALUES');
                 if (stripos($line, 'INSERT INTO') === false || $pos === false) {
                     continue;
                 }
+                // รับเฉพาะตาราง pdprice / access_pdprice (15/12/2569 ตามที่ผู้ใช้สั่ง) — ตารางอื่นนับไว้บอกในสรุป
+                $table = preg_match('/INSERT\s+INTO\s+([`"\w.]+)/i', $line, $tm) ? self::sqlTableName($tm[1]) : '';
+                if (!in_array($table, self::IMPORT_TABLES, true)) {
+                    $key = $table ?: '(ไม่ทราบชื่อ)';
+                    $skipped[$key] = ($skipped[$key] ?? 0) + 1;
+                    continue;
+                }
+                $matched++;
                 // ทุก tuple ในบรรทัด (รองรับ VALUES (..),(..) หลายแถว)
                 preg_match_all("/\\(((?:'(?:[^'\\\\]|\\\\.)*'|[^'()])*)\\)/", substr($line, $pos), $m);
                 foreach ($m[1] as $inner) {
@@ -450,7 +461,23 @@ class PdPriceController extends Controller
             }
         }
 
-        return compact('format', 'rows', 'count', 'dup', 'errors');
+        if ($format === 'SQL' && $matched === 0) {
+            $found = $skipped ? ' — ในไฟล์เป็นข้อมูลตาราง '.implode(', ', array_keys($skipped)) : '';
+            $fatal = 'ไฟล์นี้ไม่ใช่ข้อมูลตาราง pdprice'.$found.' · ต้องเป็นไฟล์ที่มี INSERT INTO pdprice';
+        }
+
+        return compact('format', 'rows', 'count', 'dup', 'errors', 'skipped') + ['fatal' => $fatal ?? null];
+    }
+
+    /** ชื่อตารางที่รับนำเข้า (ตัวพิมพ์เล็ก) */
+    private const IMPORT_TABLES = ['pdprice', 'access_pdprice'];
+
+    /** `db`.`Table` / "table" / table → table (ตัวพิมพ์เล็ก ไม่มีชื่อ DB นำหน้า) */
+    private static function sqlTableName(string $raw): string
+    {
+        $parts = explode('.', str_replace(['`', '"'], '', $raw));
+
+        return strtolower(trim(end($parts)));
     }
 
     /** ลบผลสรุปที่ค้างเกิน 1 วัน */

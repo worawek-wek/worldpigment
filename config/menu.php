@@ -228,6 +228,14 @@ return [
         'permission' => 'pdprice read',
     ],
 
+    // TestMai (master) — ตาราง access_testmai = ใบเทส (TNet + SPdCode ใช้ที่จอ Test Price) — 15/12/2569
+    'TestMai' => [
+        'title' => 'TestMai',
+        'icon' => 'ti-flask',
+        'route_name' => 'testmai.index',
+        'permission' => 'testmai read',
+    ],
+
     // ตารางวันหยุดนักขัตฤกษ์ (master data) — เพิ่ม 01/09/2569
     'Holiday' => [
         'title' => 'วันหยุดนักขัตฤกษ์',

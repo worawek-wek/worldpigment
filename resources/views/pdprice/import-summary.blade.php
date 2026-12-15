@@ -41,6 +41,15 @@
     </div>
 </div>
 
+@if (!empty($skipped))
+    <div class="alert alert-warning py-2 small">
+        <i class="ti ti-alert-triangle me-1"></i>
+        ไฟล์มีข้อมูลของตารางอื่นด้วย — <strong>ข้าม ไม่นำเข้า</strong>:
+        @foreach ($skipped as $t => $c)
+            {{ $t }} ({{ number_format($c) }} แถว){{ $loop->last ? '' : ',' }}
+        @endforeach
+    </div>
+@endif
 @if ($notInFile > 0)
     <div class="alert alert-info py-2 small">
         <i class="ti ti-info-circle me-1"></i>

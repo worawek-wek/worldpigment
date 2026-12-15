@@ -58,6 +58,7 @@ worldpigment/
 │   │   ├── PriceRuleController.php  # ตั้งค่าเงื่อนไขราคา คูณ/หาร/บวก — เมนูแยก /price-rule (21/08/2569)
 │   │   ├── ColorRateController.php   # จัดการกลุ่มราคา zcolorrate — ราคาขั้นต่ำกลุ่ม A/B/C (19/09/2569) + ประวัติ tb_color_rate_history (15/10/2569)
 │   │   ├── PdPriceController.php     # เมนู Settings "ราคาทุน" — CRUD ตาราง pdprice + ประวัติ tb_pdprice_history (15/12/2569)
+│   │   ├── TestMaiController.php     # เมนู Settings "TestMai" — CRUD + นำเข้าไฟล์ .sql + ประวัติ tb_testmai_history ตาราง access_testmai (ใบเทส) (15/12/2569)
 │   │   ├── ProductController.php    # ข้อมูลสินค้า tb_products — CRUD (07/08/2569) · ตาราง: จัดการซ้ายสุด ไม่มี # (03/12/2569)
 │   │   ├── HolidayController.php    # วันหยุดนักขัตฤกษ์ tb_holiday — CRUD + ปฏิทินรายปี (01/09/2569)
 │   │   ├── PlanningRemarkController.php # หมายเหตุวางแผน tb_planning_remark — CRUD master (08/09/2569)
@@ -97,7 +98,8 @@ worldpigment/
 │   ├── migration.php            # ย้ายฐานข้อมูลเปลี่ยนระบบครั้งแรก systemmigration.* (07/12/2569)
 │   ├── pricerule.php            # ตั้งค่าเงื่อนไขราคา tb_price_rule (21/08/2569)
 │   ├── colorrate.php            # จัดการกลุ่มราคา zcolorrate (19/09/2569)
-│   └── pdprice.php              # ราคาทุน pdprice (15/12/2569)
+│   ├── pdprice.php              # ราคาทุน pdprice (15/12/2569)
+│   └── testmai.php              # TestMai access_testmai (15/12/2569)
 └── public/
 ```
 
@@ -154,7 +156,7 @@ php artisan migrate --seed
 
 `routes/web.php` เป็นจุดเริ่มต้น แต่ route ส่วนใหญ่แยกอยู่ใน**ไฟล์ตาม feature** ในโฟลเดอร์ `routes/` และถูกดึงเข้ามาด้วย `@include_once(...)` จาก*ภายใน* group `Route::middleware('auth')` ใน `web.php`:
 
-- `color-matching.php`, `quotation.php`, `saleinfo.php`, `pricerule.php`, `colorrate.php`, `pdprice.php`, `order.php`, `customer.php`, `complaint.php`, `report.php`, `permission.php`, `product.php`, `holiday.php`, `migration.php`, `worker.php`, `production.php`
+- `color-matching.php`, `quotation.php`, `saleinfo.php`, `pricerule.php`, `colorrate.php`, `pdprice.php`, `testmai.php`, `order.php`, `customer.php`, `complaint.php`, `report.php`, `permission.php`, `product.php`, `holiday.php`, `migration.php`, `worker.php`, `production.php`
 
 ดังนั้น route ในไฟล์เหล่านี้จึงถูกป้องกันด้วย `auth` โดยปริยายจากตำแหน่งที่มัน include เข้ามา — **ห้าม** ครอบ `auth` ซ้ำอีก
 
@@ -1496,6 +1498,7 @@ Auth เป็นแบบ session-based; middleware `loggedin` (`app/Http/Middl
 - **ประวัติการแก้ไข `tb_pdprice_history` (15/12/2569 ตามที่ผู้ใช้สั่ง — แบบเมนูกลุ่มราคา):** InnoDB · `pdprice_id` · `action` create/update/delete · `old_/new_PdCode` · `old_/new_Price` decimal(19,4) · ผู้ทำ `changed_by_type`/`changed_by`/`changed_by_name` · `changed_at` · migration `2026_12_15_110000_create_tb_pdprice_history_table` (idempotent, **รันแล้ว** บน `203.146.170.155` / `zwek_worldpigment`) · Model `PdPriceHistory` (`ACTIONS` = ของ ColorRateHistory) · เขียนใน `store()`/`destroy()` **ในทรานแซกชันเดียวกับการแก้ราคา** (ทั้ง 2 ตาราง InnoDB ⇒ ย้อนได้จริง) · แก้แต่ค่าไม่เปลี่ยน = ไม่บันทึก · ดู: ปุ่ม `.btn_history` ในแถว (ตาม `pdprice_id` เพราะรหัสเปลี่ยนได้) / ปุ่ม "ประวัติการแก้ไขราคาทุน" บนหัวหน้า (ทุกรหัส + ค้นรหัสก่อน/หลัง) → `GET pdprice/history` (`pdprice.history`, partial `pdprice/history-table`) · จำกัด 500 แถวล่าสุด · ข้อมูลก่อน 15/12/2569 ไม่มีประวัติ · แก้ตาราง `pdprice` ตรงใน DB ไม่ถูกบันทึก
 - **ปุ่ม "นำเข้าไฟล์" (15/12/2569 ตามที่ผู้ใช้สั่ง — ใช้ทุกครั้งที่ได้ไฟล์ราคาทุนชุดใหม่):** `#pdPriceImportModal` 3 ขั้น: เลือกไฟล์ → "ตรวจสอบไฟล์" (`POST pdprice/import/preview` → `importPreview()`, partial `pdprice/import-summary`: การ์ด รหัสใหม่ / ราคาต่าง / เท่าเดิม / แถวใช้ไม่ได้ + ตาราง (แสดงสูงสุด 300 ต่อกลุ่ม) · ราคาเปลี่ยน ≥20% ตัวแดง · บอกจำนวนรหัสที่ไม่มีในไฟล์ (ไม่ลบ) · รหัสซ้ำในไฟล์ = ใช้แถวหลังสุด) → "ยืนยันนำเข้า" (`POST pdprice/import/confirm` → `importConfirm()`)
   - 🔴 **ส่งเนื้อไฟล์เป็นข้อความ (ฟิลด์ `content`, browser อ่านด้วย FileReader) ไม่ใช่ file upload** — php83 ของ XAMPP (ที่ Apache ใช้) ตั้ง `upload_max_filesize = 2M` แต่ไฟล์ลูกค้า 2.6MB · `post_max_size = 8M` ⇒ จอจำกัดไฟล์ 7MB
+  - 🔒 **ไฟล์ SQL ต้องเป็นตาราง pdprice (15/12/2569 ตามที่ผู้ใช้สั่ง):** อ่านเฉพาะบรรทัด `INSERT INTO pdprice` / `access_pdprice` (`IMPORT_TABLES` + `sqlTableName()`) · ตารางอื่น = ข้าม + บอกในหน้าสรุป · ไม่มีของ pdprice เลย = 422 "ไฟล์นี้ไม่ใช่ข้อมูลตาราง pdprice — ในไฟล์เป็นข้อมูลตาราง …" · ⚠ ไฟล์ CSV/TXT ไม่มีชื่อตาราง จึงยังรับตามเดิม (ตรวจแค่รูปแบบ 2 คอลัมน์) · ทดสอบกับไฟล์ 691207 แล้ว
   - รูปแบบ: **SQL** = ทุก tuple หลัง `VALUES` (2 ค่า รหัส/ราคา หรือ 3 ค่ามี id นำหน้า = ไฟล์สำรองของระบบนี้ · หลายแถวต่อ INSERT ได้) — `DROP`/`CREATE` ในไฟล์ไม่ถูกรัน · **CSV/TXT** = 2 คอลัมน์ ตัวคั่น tab / `;` / `,` ตัดสินครั้งเดียวทั้งไฟล์ (50 บรรทัดแรก) · แถวหัวข้ามเอง · ราคาตัดคอมมา
   - ตรวจทีละแถว: รหัสว่าง / ยาวเกิน 17 / มีตัวคั่น · ราคาไม่ใช่ตัวเลข / ติดลบ / เกินที่เก็บได้ · CSV คอมมาที่ราคามีคอมมาหลักพันไม่ครอบ "…" = แถวผิด (ไม่เดา)
   - ผลสรุปเก็บที่ `storage/app/pdprice-import/<token>.json` (เฉพาะรายการที่จะเปลี่ยน) ผูกกับบัญชีที่อัปโหลด (คนอื่นยืนยันไม่ได้ = 403) · ใช้ครั้งเดียว · ลบไฟล์ค้างเกิน 1 วันทุกครั้งที่ preview
@@ -1503,6 +1506,26 @@ Auth เป็นแบบ session-based; middleware `loggedin` (`app/Http/Middl
   - ทดสอบผ่าน HTTP kernel แล้ว: ไฟล์ลูกค้า 691207 = ไม่มีอะไรเปลี่ยน (1.5 วิ) · SQL หลายแบบ + แถวผิด 3 แบบ + รหัสซ้ำ · CSV `;` และ `,` · ยืนยันข้ามบัญชี 403 / token ผิด / ใช้ token ซ้ำ 422 · ลบข้อมูลทดสอบแล้ว · ยังไม่ได้กดในเบราว์เซอร์ (ยังไม่ได้ทดสอบขนาดไฟล์จริงผ่าน Apache)
 - **นำเข้าไฟล์ dump ลูกค้า `691207/pdprice.sql` แล้ว (15/12/2569 ตามที่ผู้ใช้สั่ง — ครั้งเดียวด้วยสคริปต์ ก่อนมีปุ่มนำเข้า):** ไฟล์ = ข้อมูลชุดเดียวกับตาราง `pdprice` legacy ที่ลบไป (49,794 รหัส) · 🔴 **ห้าม import ไฟล์แบบนี้ตรง ๆ** — มี `DROP TABLE pdprice` + `TYPE=MyISAM` (MariaDB ไม่รับ) ⇒ ตารางหายทั้งระบบ · นำเข้าด้วยสคริปต์ upsert ในทรานแซกชันเดียว: **เพิ่ม 6 รหัส** (211F111MB, 213E495, 214E947, MB1B537A, MB1B538A, MB5B408A) + **แก้ราคา 7 รหัส** (2101184, 214E695TR, 215F123, CP2E368EUV 16.67→79.67, CP9Y109PVC, MB4A862SJ, MB8A640SJ) · ไม่ลบรหัสใด · บันทึก `tb_pdprice_history` 13 แถว (`changed_by_name` = "นำเข้าไฟล์ pdprice.sql (07/12/2569)") · หลังนำเข้าตรงกับไฟล์ 100% (49,794 แถว) · สำรองก่อนนำเข้าที่ `storage/app/db-backup-691215/pdprice-before-import.sql` (มี id เดิม — ย้อนกลับ = import ไฟล์นี้) · สคริปต์อยู่ใน scratchpad ของ session (ไม่ได้เก็บในโปรเจกต์)
 - ทดสอบผ่าน HTTP kernel แล้ว (หน้า/ตาราง/sort/ฟอร์ม/ด่าน 422 ทุกกรณี/ลบ id ที่ไม่มี 404 · เพิ่ม → แก้รหัส+ราคา → บันทึกซ้ำไม่เปลี่ยน → ลบ ด้วยรหัสทดสอบ ได้ประวัติ 3 แถวถูกต้อง · ลบข้อมูลทดสอบแล้ว) · ยังไม่ได้กดในเบราว์เซอร์
+
+## TestMai (เมนู Settings → "TestMai", `/testmai`) — 15/12/2569
+
+`TestMaiController` + Model `TestMai` (`access_testmai` — ใบเทส สำเนา TestMai ของไฟล์ Access) + `routes/testmai.php` (`testmai.*`) + view `testmai/{index,testmai-form,import-summary,history-table}.blade.php` — CRUD ตามแบบเมนูราคาทุน (ตามที่ผู้ใช้สั่ง)
+- menu key **`TestMai`** ต่อจาก "ราคาทุน" ใน `config/menu.php` → พนักงานต้องติ๊กเมนูนี้ให้ role ก่อน (admin เข้าได้อยู่แล้ว)
+- ตาราง: จัดการ · Test No. · วันที่ (`Tdate`) · Lot Test · รหัส/ชื่อลูกค้า (`CCode`/`CName`) · Sample (`TDecs`) · SPdCode · TNet · อนุมัติ (`App`) · ค้นหา LIKE ข้าม TestNo/Lotno/TDecs/CCode/CName/Resin/Matcher · เรียงเริ่มต้น Tdate ใหม่→เก่า
+- ฟอร์ม: ทุกคอลัมน์ตาม migration `create_access_mirror_tables` (ข้อความตัดตาม schema · TQty/TNet/PRICE1 js-comma 4 ตำแหน่ง · Tdate/AppDate flatpickr เก็บวันที่ 00:00:00 · App + ธง EN71…NA เป็น checkbox ไม่ติ๊ก = '0') · TestNo บังคับ + ห้ามซ้ำ (กันที่แอป)
+- **ปุ่ม "นำเข้าไฟล์" (15/12/2569 ตามที่ผู้ใช้สั่ง — แบบเมนูราคาทุน):** `#testMaiImportModal` เลือกไฟล์ → "ตรวจสอบไฟล์" (`POST testmai/import/preview` → `importPreview()`, partial `testmai/import-summary`: การ์ด ใบใหม่ / ข้อมูลต่าง / เหมือนเดิม / แถวใช้ไม่ได้ + ตาราง ช่องที่เปลี่ยน เดิม → ใหม่) → "ยืนยันนำเข้า" (`POST testmai/import/confirm`) · คีย์ = **TestNo** · เพิ่มใบใหม่ + แก้เฉพาะช่องที่ต่าง · **ไม่ลบใบที่ไม่มีในไฟล์** · DROP/CREATE ในไฟล์ไม่ถูกรัน
+  - รับ dump SQL ของโปรแกรมเดิม (`INSERT INTO testmai VALUES (...)` 25 ค่า) — ลำดับคอลัมน์: รายชื่อใน INSERT → CREATE TABLE ในไฟล์ → `FILE_COLUMNS` · มี id นำหน้า 1 ค่า = ตัดทิ้ง · ตัวแยก tuple อ่านทีละตัวอักษร (`\'` / `''` / ข้อความมีวงเล็บ คอมมา ขึ้นบรรทัด) · TestNo ซ้ำในไฟล์ = แถวหลังสุด · แถวผิด (ไม่มี TestNo / ยาวเกิน schema / ตัวเลข-วันที่ผิด / จำนวนค่าไม่ตรง) = ข้าม
+  - 🔴 **ไฟล์ลูกค้าเป็น CP874** — จออ่านเป็น bytes แล้ว `TextDecoder` UTF-8 (fatal) ไม่ผ่าน = `windows-874` ก่อนส่งเป็นข้อความ (ไม่ใช่ file upload — `upload_max_filesize` 2M) · จำกัด 7MB
+  - เทียบค่า: ข้อความ trim (ว่าง = null) · ตัวเลขปัด 4 ตำแหน่ง · วันที่ `0000-00-00` = null · ธง/App ไม่ใช่ 0 = '1' · ผลสรุปเก็บที่ `storage/app/testmai-import/<token>.json` ผูกบัญชี ใช้ครั้งเดียว ลบไฟล์ค้างเกิน 1 วัน · ยืนยันในทรานแซกชันเดียว (ใบใหม่ที่มีคนเพิ่ม TestNo เดียวกันระหว่างนั้น = แก้แทน)
+  - 🔒 **ตรวจชื่อตาราง (15/12/2569 ตามที่ผู้ใช้สั่ง):** อ่านเฉพาะ `INSERT INTO testmai` / `access_testmai` (ตัดชื่อ DB นำหน้า · ไม่สนตัวพิมพ์ — `IMPORT_TABLES` + `sqlTableName()`) · โครงคอลัมน์จาก `CREATE TABLE` ของ testmai เท่านั้น · ตารางอื่นในไฟล์ = ข้าม แล้วบอกในหน้าสรุป (แถบเหลือง "ข้าม ไม่นำเข้า") · ไม่มี INSERT ของ testmai เลย = 422 "ไฟล์นี้ไม่ใช่ข้อมูลตาราง testmai — ในไฟล์เป็นข้อมูลตาราง …" · ทดสอบกับไฟล์ 691207 แล้ว (pdprice / testmain / zcolorrate = ถูกปฏิเสธ · zcolorrate+testmai รวมไฟล์ = อ่านเฉพาะ testmai)
+  - 🟢 **ยืนยันนำเข้าเคย timeout 30 วิ (15/12/2569 — ผู้ใช้เจอ)** — DB อยู่ server ภายนอก (~10ms/query) เดิมยิง select/update/insert ประวัติทีละใบ ~4,000 ครั้ง · InnoDB จึง rollback ทั้งหมด ไม่มีข้อมูลเสีย · แก้แล้ว: โหลดค่าปัจจุบันครั้งเดียว (whereIn ชุดละ 500) · แก้ด้วย `upsert` ตาม id ชุดละ 300 (แถวเต็ม = ค่าปัจจุบัน + ช่องที่ต่าง) · ประวัติ `insert` เป็นชุด (`historyRow()`) · จำบัญชีผู้ทำต่อ request · `set_time_limit(300)` · ทดสอบกับไฟล์จริงในทรานแซกชันแล้ว rollback: เพิ่ม 618 แก้ 723 ใบ ใช้ ~1-3 วิ ค่าถูกต้อง
+  - ทดสอบอ่านไฟล์ลูกค้า `691207/testmai.sql` แล้ว: 3,076 แถว ใช้ได้ครบ ไม่มีแถวผิด/ซ้ำ ภาษาไทยถูก (0.14 วิ) · render หน้าสรุปแล้ว · ⚠ ยังไม่ได้ยิง preview/confirm กับ DB จริง และยังไม่ได้กดในเบราว์เซอร์
+- **ประวัติการแก้ไข `tb_testmai_history` (15/12/2569 ตามที่ผู้ใช้สั่ง — แบบเมนูราคาทุน):** InnoDB · `testmai_id` · `action` create/update/delete · `old_/new_TestNo` (ไว้ค้นหา) · **`changes` = JSON `{คอลัมน์: [เดิม, ใหม่]}`** (ตารางมี 25 คอลัมน์ จึงไม่แยกคอลัมน์ old/new) — เพิ่ม/ลบ = ทุกช่องที่มีค่า (ธงที่เป็น '0' ไม่เก็บ) · แก้ไข = เฉพาะช่องที่เปลี่ยน (ไม่เปลี่ยนเลย = ไม่บันทึก) · ผู้ทำ `changed_by_type`/`changed_by`/`changed_by_name` · `changed_at` · migration `2026_12_15_120000_create_tb_testmai_history_table` (idempotent) · Model `TestMaiHistory` (`changes` cast array · `ACTIONS` = ของ ColorRateHistory)
+  - เขียนใน `store()` / `destroy()` / `importConfirm()` **ในทรานแซกชันเดียวกับการแก้ข้อมูล** · นำเข้า = 1 แถวต่อใบ, `changed_by_name` ต่อท้าย " (นำเข้าไฟล์ <ชื่อไฟล์>)" · ตอนยืนยันนำเข้าเทียบกับค่าปัจจุบันใหม่ (ค่าตรงแล้ว = ไม่แก้ ไม่บันทึก)
+  - ดู: ปุ่ม `.btn_history` ในแถว (ตาม `testmai_id` เพราะ TestNo เปลี่ยนได้) / ปุ่ม "ประวัติการแก้ไข" บนหัวหน้า (ทุกใบ รวมที่ถูกลบ + ค้น TestNo) → `GET testmai/history` (`testmai.history`, partial `testmai/history-table`) · จำกัด 500 แถวล่าสุด · ข้อมูลก่อน 15/12/2569 ไม่มีประวัติ · แก้ตารางตรงใน DB ไม่ถูกบันทึก
+  - migration **รันแล้ว** 15/12/2569 บน DB ที่ .env ชี้ (server อื่นต้องรันเอง — ไม่มีตาราง = เพิ่ม/แก้/ลบ/นำเข้า error 500) · ทดสอบ snapshot + render ตารางประวัติผ่าน controller แล้ว · ⚠ ยังไม่ได้ทดสอบขาเขียนกับ DB และยังไม่ได้กดในเบราว์เซอร์
+- ⚠ แก้/ลบ/นำเข้า = จอ Test Price ในหน้ากำหนดราคาเปลี่ยนทันที (ใช้ SPdCode + TNet) · ⚠ ถ้าตารางจริงมีคอลัมน์เกินจาก migration ฟอร์มไม่แตะ · route ป้องกันแค่ `auth` + สิทธิ์ระดับเมนู
+- ทดสอบ: route ครบ · render ฟอร์ม · ด่าน 422 (ไม่มี TestNo / วันที่ผิด / ตัวเลขผิด) ผ่าน controller แล้ว · ⚠ ยังไม่ได้ทดสอบกับ DB (ขาอ่าน/เขียน) และยังไม่ได้กดในเบราว์เซอร์
 
 ## สถานะ QC (เมนู "สถานะ QC", `/production-planning/qc-status`) — 09/09/2569
 

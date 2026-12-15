@@ -104,6 +104,7 @@ Route::middleware(['auth', 'access'])->group(function() {
     @include_once('pricerule.php');  // ตั้งค่าเงื่อนไขราคา (คูณ/หาร/บวก) — แยกจากหน้ากำหนดราคา 21/08/2569
     @include_once('colorrate.php');  // จัดการกลุ่มราคา (zcolorrate) — ราคาขั้นต่ำกลุ่ม A/B/C 19/09/2569
     @include_once('pdprice.php');    // ราคาทุน (pdprice) — เมนู Settings 15/12/2569
+    @include_once('testmai.php');    // TestMai (access_testmai — ใบเทส) — เมนู Settings 15/12/2569
     @include_once('order.php');
     @include_once('customer.php');
     @include_once('complaint.php');  // ระบบ Complaint & NCR (หน้ารอพัฒนา) — 26/11/2569
