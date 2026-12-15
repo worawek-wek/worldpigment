@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  *   ข้อมูลถูกคัดลอกมาไว้ในตาราง `access_*` (ดู migration create_access_mirror_tables)
  *
  *     Compo   → access_compo
- *     PdPrice → access_pdprice
+ *     PdPrice → pdprice
  *     TestMai → access_testmai
  *
  *   โค้ดเดิมที่ต่อ ODBC ยังคอมเมนต์ไว้ในแต่ละ method — ถ้าจะกลับไปอ่านไฟล์จริง
@@ -37,7 +37,7 @@ class AccessService
      */
     public function getPdPrice()
     {
-        return DB::table('access_pdprice')->get();
+        return DB::table('pdprice')->get();
 
         // return DB::connection('access')
         //     ->select("SELECT * FROM PdPrice");

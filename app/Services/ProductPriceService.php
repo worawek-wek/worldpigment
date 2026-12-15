@@ -6,7 +6,7 @@ use App\Models\PriceRule;
 use Illuminate\Support\Facades\DB;
 
 /**
- * คำนวณราคาขายจากราคาทุน (ตาราง `access_pdprice` = สำเนาของ PdPrice ในไฟล์ Access)
+ * คำนวณราคาขายจากราคาทุน (ตาราง `pdprice` = สำเนาของ PdPrice ในไฟล์ Access)
  *
  *   ราคาขาย 1 = PdPrice.Price × mul ÷ div + add
  *   ราคาขาย 2 = ราคาขาย 1 × 1.14
@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\DB;
 class ProductPriceService
 {
     /** ตารางราคาทุนบน MySQL (สำเนาของ PdPrice ในไฟล์ Access) */
-    private const TABLE_PDPRICE = 'access_pdprice';
+    private const TABLE_PDPRICE = 'pdprice'; // เดิมชื่อ access_pdprice — เปลี่ยนชื่อ 15/12/2569
 
     /** ค่า mul/div/add ที่ผู้ใช้แก้ไว้ (rule_key => row) — null = ยังไม่ได้อ่าน */
     private ?array $overrides = null;
@@ -52,7 +52,7 @@ class ProductPriceService
     }
 
     /**
-     * คำนวณราคาขายจาก "ราคาทุนที่ส่งมาเอง" (ไม่ต้องมีรหัสใน `access_pdprice`)
+     * คำนวณราคาขายจาก "ราคาทุนที่ส่งมาเอง" (ไม่ต้องมีรหัสใน `pdprice`)
      *
      * ใช้กับจอที่รู้ต้นทุนอยู่แล้ว — เช่น Test Price ที่ต้นทุนของสูตรที่เพิ่งเทส
      * อยู่ในคอลัมน์ `access_testmai.TNet` (เบอร์ที่เพิ่งตั้งใหม่ยังไม่มีในตารางราคาทุน)
@@ -155,7 +155,7 @@ class ProductPriceService
      * หาแถวราคาทุน — เทียบแบบตรงตัวก่อน ไม่เจอค่อยเทียบแบบตัดช่องว่างหัวท้าย
      * (ข้อมูลเก่าบางรหัสมีช่องว่างต่อท้าย)
      *
-     * อ่านจาก MySQL `access_pdprice` (สำเนาของ PdPrice ในไฟล์ Access) — 05/08/2569
+     * อ่านจาก MySQL `pdprice` (สำเนาของ PdPrice ในไฟล์ Access) — 05/08/2569
      * เพราะเครื่อง server ของลูกค้าไม่มีไฟล์ .mdb และไม่มี ODBC driver
      */
     private function findPdPrice(string $code)

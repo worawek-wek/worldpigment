@@ -57,6 +57,7 @@ worldpigment/
 │   │   ├── SaleinfoController.php   # กำหนดราคา + ค้นหาราคาสินค้า — เขียนลง `uprice` (04/08/2569, ย้ายตาราง 29/08/2569)
 │   │   ├── PriceRuleController.php  # ตั้งค่าเงื่อนไขราคา คูณ/หาร/บวก — เมนูแยก /price-rule (21/08/2569)
 │   │   ├── ColorRateController.php   # จัดการกลุ่มราคา zcolorrate — ราคาขั้นต่ำกลุ่ม A/B/C (19/09/2569) + ประวัติ tb_color_rate_history (15/10/2569)
+│   │   ├── PdPriceController.php     # เมนู Settings "ราคาทุน" — CRUD ตาราง pdprice + ประวัติ tb_pdprice_history (15/12/2569)
 │   │   ├── ProductController.php    # ข้อมูลสินค้า tb_products — CRUD (07/08/2569) · ตาราง: จัดการซ้ายสุด ไม่มี # (03/12/2569)
 │   │   ├── HolidayController.php    # วันหยุดนักขัตฤกษ์ tb_holiday — CRUD + ปฏิทินรายปี (01/09/2569)
 │   │   ├── PlanningRemarkController.php # หมายเหตุวางแผน tb_planning_remark — CRUD master (08/09/2569)
@@ -95,7 +96,8 @@ worldpigment/
 │   ├── holiday.php              # วันหยุดนักขัตฤกษ์ tb_holiday (01/09/2569)
 │   ├── migration.php            # ย้ายฐานข้อมูลเปลี่ยนระบบครั้งแรก systemmigration.* (07/12/2569)
 │   ├── pricerule.php            # ตั้งค่าเงื่อนไขราคา tb_price_rule (21/08/2569)
-│   └── colorrate.php            # จัดการกลุ่มราคา zcolorrate (19/09/2569)
+│   ├── colorrate.php            # จัดการกลุ่มราคา zcolorrate (19/09/2569)
+│   └── pdprice.php              # ราคาทุน pdprice (15/12/2569)
 └── public/
 ```
 
@@ -152,7 +154,7 @@ php artisan migrate --seed
 
 `routes/web.php` เป็นจุดเริ่มต้น แต่ route ส่วนใหญ่แยกอยู่ใน**ไฟล์ตาม feature** ในโฟลเดอร์ `routes/` และถูกดึงเข้ามาด้วย `@include_once(...)` จาก*ภายใน* group `Route::middleware('auth')` ใน `web.php`:
 
-- `color-matching.php`, `quotation.php`, `saleinfo.php`, `pricerule.php`, `colorrate.php`, `order.php`, `customer.php`, `complaint.php`, `report.php`, `permission.php`, `product.php`, `holiday.php`, `migration.php`, `worker.php`, `production.php`
+- `color-matching.php`, `quotation.php`, `saleinfo.php`, `pricerule.php`, `colorrate.php`, `pdprice.php`, `order.php`, `customer.php`, `complaint.php`, `report.php`, `permission.php`, `product.php`, `holiday.php`, `migration.php`, `worker.php`, `production.php`
 
 ดังนั้น route ในไฟล์เหล่านี้จึงถูกป้องกันด้วย `auth` โดยปริยายจากตำแหน่งที่มัน include เข้ามา — **ห้าม** ครอบ `auth` ซ้ำอีก
 
@@ -616,7 +618,7 @@ Auth เป็นแบบ session-based; middleware `loggedin` (`app/Http/Middl
 
 ⚠ **ราคา 1/2/3 ต้องเรียกผ่าน `ProductPriceService` เท่านั้น** (ตัวเดียวกับที่หน้า "ค้นหาราคาสินค้า" ใน `/saleinfo` ใช้) — คำนวณจากราคาทุนใน **`access_pdprice`** ตามเงื่อนไขที่จับคู่ด้วยตัวขึ้นต้นรหัส: ราคา1 = ทุน × mul ÷ div + add · ราคา2 = ราคา1 × 1.14 · ราคา3 = ราคา2 × 1.30 (ตัวคูณอยู่ที่ `config/product_price.php` → `tier`)
 
-**ราคา 1/2/3 อ้างอิงจากรหัสสินค้าอย่างเดียว ไม่เกี่ยวกับลูกค้า** — อย่าไปดึงจาก `appvreq.price1/2/3` (นั่นคือราคาที่ "ขออนุมัติ" ของคู่ ลูกค้า+เบอร์ ซึ่งมีข้อมูลแค่ ~4% ของคู่ทั้งหมด) และอย่าใช้ตาราง `pdprice` (คนละตารางกับ `access_pdprice` ที่ระบบกำหนดราคาใช้ — มีรหัสไม่ตรงกัน)
+**ราคา 1/2/3 อ้างอิงจากรหัสสินค้าอย่างเดียว ไม่เกี่ยวกับลูกค้า** — อย่าไปดึงจาก `appvreq.price1/2/3` (นั่นคือราคาที่ "ขออนุมัติ" ของคู่ ลูกค้า+เบอร์ ซึ่งมีข้อมูลแค่ ~4% ของคู่ทั้งหมด) 🔴 **ตารางราคาทุนชื่อ `pdprice` แล้ว (15/12/2569 ตามที่ผู้ใช้สั่ง) — `access_pdprice` ทุกที่ในไฟล์นี้หมายถึงตาราง `pdprice`** · ลำดับ: (1) ลบตาราง `pdprice` legacy เดิม (dump ลูกค้า ไม่มีโค้ดใช้ · สำรองที่ `storage/app/db-backup-691215/pdprice-before-drop.sql` 49,794 แถว · มีรหัสเกิน 6 รหัส + ราคาต่าง 7 รหัส ไม่ได้ย้าย) (2) migration `2026_12_15_100000_rename_access_pdprice_to_pdprice` (idempotent, **รันแล้ว** บน `203.146.170.155` / `zwek_worldpigment` · 49,788 แถว คอลัมน์ id/PdCode/Price) (3) โค้ดทุกจุดอ้าง `pdprice` (`ProductPriceService::TABLE_PDPRICE` · `OrderController::itemLookup` · `SaleinfoController` แท็บราคาทุน · `AccessService`) · migration เก่า `create_access_mirror_tables` ยังสร้างชื่อ `access_pdprice` (ตัว rename ต่อท้ายให้) · 🔴 **ห้าม import `public/sql/pdprice.sql`** — มี `DROP TABLE pdprice` จะทับราคาทุนชุดที่ระบบใช้ด้วยโครงเก่า (ไม่มี `id`) · server อื่นที่ยังเป็นชื่อเดิมต้องรัน migration พร้อม deploy โค้ด
 
 ใต้กล่องราคามีบรรทัดบอกที่มาแบบเดียวกับหน้า /saleinfo: `ราคาทุน 0.20 · CP อื่น ๆ ทั่วไป · × 101 ÷ 100 + 6` — ถ้าคำนวณไม่ได้จะโชว์เหตุผลจาก `reason` ของ service (เช่น "ไม่พบรหัสสินค้านี้ในตารางราคาทุน") แทนที่จะปล่อยช่องว่างเงียบ ๆ
 
@@ -1483,6 +1485,24 @@ Auth เป็นแบบ session-based; middleware `loggedin` (`app/Http/Middl
 - เขียนจาก `ColorRateController::logHistory()` ที่ท้าย `store()` (create/update) และ**ก่อน** `delete()` ใน `destroy()` · **แก้ไขแต่ค่าไม่เปลี่ยนเลย = ไม่บันทึก**
 - ดูได้ 2 ทาง → `GET color-rate/history` (`colorrate.history`, คืน HTML partial `color-rate/history-table`): **ปุ่ม `.btn_history` ในแถว** = เฉพาะรหัสนั้น · **ปุ่ม "ประวัติการแก้ไข" บนหัวหน้า** = ทุกรหัส (รวมรหัสที่ถูกลบไปแล้ว) + ช่องค้นหารหัส · จำกัด 500 แถวล่าสุด (`HISTORY_LIMIT`) · ช่องที่เปลี่ยนแสดง "เดิม → ใหม่"
 - ⚠ ไม่ผูก FK กับ `zcolorrate` (ตั้งใจ — รหัสที่ลบแล้วยังดูประวัติได้) · `zcolorrate` เป็น MyISAM จึงไม่มีทรานแซกชันครอบการเขียนราคา+ประวัติ · ข้อมูลก่อน 15/10/2569 ไม่มีประวัติ · แก้ `zcolorrate` ตรงใน DB จะไม่ถูกบันทึก
+
+## ราคาทุน (เมนู Settings → "ราคาทุน", `/pdprice`) — 15/12/2569
+
+`PdPriceController` + Model `PdPrice` (`pdprice` — เดิมชื่อ `access_pdprice`) + `routes/pdprice.php` (`pdprice.*`) + view `pdprice/{index,pdprice-form}.blade.php` — CRUD ราคาทุนต่อรหัสสินค้า (ตามที่ผู้ใช้สั่ง · โครงเดียวกับ ColorRate)
+- menu key **`PdPrice`** ต่อจาก "จัดการกลุ่มราคา" ใน `config/menu.php` → พนักงานต้องติ๊กเมนูนี้ให้ role ก่อน (admin เข้าได้อยู่แล้ว)
+- ตาราง: จัดการ · รหัสสินค้า · ราคาทุน (แสดงอย่างน้อย 2 ตำแหน่ง ตัดศูนย์ท้ายจาก 4) · **ราคาขาย 1 / 2 / 3** (คำนวณสดต่อแถวด้วย `ProductPriceService::quote()` จำนวนเต็ม · คิดไม่ได้ = เหตุผล · sort ไม่ได้) · ค้นหารหัส LIKE (หน่วง 400ms) · เรียงเริ่มต้น PdCode
+- ฟอร์ม: PdCode (≤17, ห้ามซ้ำ — กันที่แอปเพราะไม่มี unique index · แก้ไขเปลี่ยนรหัสได้) · Price (js-comma `data-decimals="4"`, ≥0, บังคับ)
+- ⚠ แก้/ลบ = ราคาขายทั้งระบบ + ด่านราคาใบสั่งซื้อเปลี่ยนทันที · route ป้องกันแค่ `auth` + สิทธิ์ระดับเมนู · ลบได้ทุกแถว
+- **ประวัติการแก้ไข `tb_pdprice_history` (15/12/2569 ตามที่ผู้ใช้สั่ง — แบบเมนูกลุ่มราคา):** InnoDB · `pdprice_id` · `action` create/update/delete · `old_/new_PdCode` · `old_/new_Price` decimal(19,4) · ผู้ทำ `changed_by_type`/`changed_by`/`changed_by_name` · `changed_at` · migration `2026_12_15_110000_create_tb_pdprice_history_table` (idempotent, **รันแล้ว** บน `203.146.170.155` / `zwek_worldpigment`) · Model `PdPriceHistory` (`ACTIONS` = ของ ColorRateHistory) · เขียนใน `store()`/`destroy()` **ในทรานแซกชันเดียวกับการแก้ราคา** (ทั้ง 2 ตาราง InnoDB ⇒ ย้อนได้จริง) · แก้แต่ค่าไม่เปลี่ยน = ไม่บันทึก · ดู: ปุ่ม `.btn_history` ในแถว (ตาม `pdprice_id` เพราะรหัสเปลี่ยนได้) / ปุ่ม "ประวัติการแก้ไขราคาทุน" บนหัวหน้า (ทุกรหัส + ค้นรหัสก่อน/หลัง) → `GET pdprice/history` (`pdprice.history`, partial `pdprice/history-table`) · จำกัด 500 แถวล่าสุด · ข้อมูลก่อน 15/12/2569 ไม่มีประวัติ · แก้ตาราง `pdprice` ตรงใน DB ไม่ถูกบันทึก
+- **ปุ่ม "นำเข้าไฟล์" (15/12/2569 ตามที่ผู้ใช้สั่ง — ใช้ทุกครั้งที่ได้ไฟล์ราคาทุนชุดใหม่):** `#pdPriceImportModal` 3 ขั้น: เลือกไฟล์ → "ตรวจสอบไฟล์" (`POST pdprice/import/preview` → `importPreview()`, partial `pdprice/import-summary`: การ์ด รหัสใหม่ / ราคาต่าง / เท่าเดิม / แถวใช้ไม่ได้ + ตาราง (แสดงสูงสุด 300 ต่อกลุ่ม) · ราคาเปลี่ยน ≥20% ตัวแดง · บอกจำนวนรหัสที่ไม่มีในไฟล์ (ไม่ลบ) · รหัสซ้ำในไฟล์ = ใช้แถวหลังสุด) → "ยืนยันนำเข้า" (`POST pdprice/import/confirm` → `importConfirm()`)
+  - 🔴 **ส่งเนื้อไฟล์เป็นข้อความ (ฟิลด์ `content`, browser อ่านด้วย FileReader) ไม่ใช่ file upload** — php83 ของ XAMPP (ที่ Apache ใช้) ตั้ง `upload_max_filesize = 2M` แต่ไฟล์ลูกค้า 2.6MB · `post_max_size = 8M` ⇒ จอจำกัดไฟล์ 7MB
+  - รูปแบบ: **SQL** = ทุก tuple หลัง `VALUES` (2 ค่า รหัส/ราคา หรือ 3 ค่ามี id นำหน้า = ไฟล์สำรองของระบบนี้ · หลายแถวต่อ INSERT ได้) — `DROP`/`CREATE` ในไฟล์ไม่ถูกรัน · **CSV/TXT** = 2 คอลัมน์ ตัวคั่น tab / `;` / `,` ตัดสินครั้งเดียวทั้งไฟล์ (50 บรรทัดแรก) · แถวหัวข้ามเอง · ราคาตัดคอมมา
+  - ตรวจทีละแถว: รหัสว่าง / ยาวเกิน 17 / มีตัวคั่น · ราคาไม่ใช่ตัวเลข / ติดลบ / เกินที่เก็บได้ · CSV คอมมาที่ราคามีคอมมาหลักพันไม่ครอบ "…" = แถวผิด (ไม่เดา)
+  - ผลสรุปเก็บที่ `storage/app/pdprice-import/<token>.json` (เฉพาะรายการที่จะเปลี่ยน) ผูกกับบัญชีที่อัปโหลด (คนอื่นยืนยันไม่ได้ = 403) · ใช้ครั้งเดียว · ลบไฟล์ค้างเกิน 1 วันทุกครั้งที่ preview
+  - ยืนยัน: **ตัดสินใหม่จากค่าปัจจุบันใน DB** (มีคนแก้ระหว่างดูสรุป = ใช้ค่าล่าสุด · ราคาตรงแล้ว = ข้าม) · เพิ่มแบบ bulk 500 แถว + แก้ทีละแถว + ประวัติ `tb_pdprice_history` ทุกแถว (`changed_by_name` = ชื่อผู้ทำ + " (นำเข้าไฟล์ <ชื่อไฟล์>)") **ในทรานแซกชันเดียว** · ไม่ลบรหัสใด
+  - ทดสอบผ่าน HTTP kernel แล้ว: ไฟล์ลูกค้า 691207 = ไม่มีอะไรเปลี่ยน (1.5 วิ) · SQL หลายแบบ + แถวผิด 3 แบบ + รหัสซ้ำ · CSV `;` และ `,` · ยืนยันข้ามบัญชี 403 / token ผิด / ใช้ token ซ้ำ 422 · ลบข้อมูลทดสอบแล้ว · ยังไม่ได้กดในเบราว์เซอร์ (ยังไม่ได้ทดสอบขนาดไฟล์จริงผ่าน Apache)
+- **นำเข้าไฟล์ dump ลูกค้า `691207/pdprice.sql` แล้ว (15/12/2569 ตามที่ผู้ใช้สั่ง — ครั้งเดียวด้วยสคริปต์ ก่อนมีปุ่มนำเข้า):** ไฟล์ = ข้อมูลชุดเดียวกับตาราง `pdprice` legacy ที่ลบไป (49,794 รหัส) · 🔴 **ห้าม import ไฟล์แบบนี้ตรง ๆ** — มี `DROP TABLE pdprice` + `TYPE=MyISAM` (MariaDB ไม่รับ) ⇒ ตารางหายทั้งระบบ · นำเข้าด้วยสคริปต์ upsert ในทรานแซกชันเดียว: **เพิ่ม 6 รหัส** (211F111MB, 213E495, 214E947, MB1B537A, MB1B538A, MB5B408A) + **แก้ราคา 7 รหัส** (2101184, 214E695TR, 215F123, CP2E368EUV 16.67→79.67, CP9Y109PVC, MB4A862SJ, MB8A640SJ) · ไม่ลบรหัสใด · บันทึก `tb_pdprice_history` 13 แถว (`changed_by_name` = "นำเข้าไฟล์ pdprice.sql (07/12/2569)") · หลังนำเข้าตรงกับไฟล์ 100% (49,794 แถว) · สำรองก่อนนำเข้าที่ `storage/app/db-backup-691215/pdprice-before-import.sql` (มี id เดิม — ย้อนกลับ = import ไฟล์นี้) · สคริปต์อยู่ใน scratchpad ของ session (ไม่ได้เก็บในโปรเจกต์)
+- ทดสอบผ่าน HTTP kernel แล้ว (หน้า/ตาราง/sort/ฟอร์ม/ด่าน 422 ทุกกรณี/ลบ id ที่ไม่มี 404 · เพิ่ม → แก้รหัส+ราคา → บันทึกซ้ำไม่เปลี่ยน → ลบ ด้วยรหัสทดสอบ ได้ประวัติ 3 แถวถูกต้อง · ลบข้อมูลทดสอบแล้ว) · ยังไม่ได้กดในเบราว์เซอร์
 
 ## สถานะ QC (เมนู "สถานะ QC", `/production-planning/qc-status`) — 09/09/2569
 

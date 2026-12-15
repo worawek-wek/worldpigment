@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\Validator;
  *   ordrem    ข้อความหมายเหตุสำเร็จรูป (dropdown ในตารางรายการ)
  *   customer  ข้อมูลลูกค้า + ค่าตั้งต้นของ RP / CER / PO / MSDS
  *   c_type    ประเภทอุตสาหกรรมของลูกค้า (ปุ่ม itype บนฟอร์มเดิม)
- *   uprice / appvreq / zcustprice / pdprice   ข้อมูลราคาที่โชว์บนฟอร์ม
+ *   uprice / appvreq / zcustprice / pdprice   ข้อมูลราคาที่โชว์บนฟอร์ม (pdprice = ชื่อใหม่ของ pdprice 15/12/2569)
  */
 class OrderController extends Controller
 {
@@ -544,7 +544,7 @@ class OrderController extends Controller
      * กล่องราคาบนฟอร์ม
      *
      * ราคา 1/2/3 มาจาก **ระบบกำหนดราคา** (`ProductPriceService` ตัวเดียวกับที่หน้า
-     * "ค้นหาราคาสินค้า" ใน /saleinfo ใช้) — คำนวณจากราคาทุนใน `access_pdprice`
+     * "ค้นหาราคาสินค้า" ใน /saleinfo ใช้) — คำนวณจากราคาทุนใน `pdprice`
      * ตามเงื่อนไขที่จับคู่ด้วยตัวขึ้นต้นรหัส: ราคา1 = ทุน × mul ÷ div + add,
      * ราคา2 = ราคา1 × 1.14, ราคา3 = ราคา2 × 1.30 (ตัวคูณอยู่ที่ `product_price.tier`)
      * → **อ้างอิงจากรหัสสินค้าอย่างเดียว ไม่เกี่ยวกับลูกค้า**
@@ -779,7 +779,7 @@ class OrderController extends Controller
             if ($up) {
                 $priceWarn = 'no_price';
             } else {
-                $known = DB::table('access_pdprice')->where('PdCode', $itemno)->exists()
+                $known = DB::table('pdprice')->where('PdCode', $itemno)->exists()
                     || DB::table('suborder')
                         ->where('Itemno', $itemno)
                         ->when($orderno !== '', fn ($q) => $q->where('Orderno', '<>', $orderno))
@@ -1140,7 +1140,7 @@ class OrderController extends Controller
      * "ราคาต้องไม่ต่ำกว่า" (ดู priceData()) จึงเทียบกับตัวเลขที่ผู้ใช้เห็นตรงหน้าเสมอ
      *
      * ⚠ **คำนวณราคาช่อง 2 ไม่ได้ = ปล่อยผ่าน** — รหัสสินค้าที่ใช้จริงในใบสั่ง 98.6%
-     *   ไม่มีอยู่ใน `access_pdprice` (ตารางราคาทุน) ระบบจึงไม่มีเพดานให้เทียบ
+     *   ไม่มีอยู่ใน `pdprice` (ตารางราคาทุน) ระบบจึงไม่มีเพดานให้เทียบ
      *   ถ้าบล็อกไว้จะบันทึกใบสั่งแทบไม่ได้เลย — ด่านนี้จึงทำงานเฉพาะรหัสที่คำนวณราคาได้
      *
      * ⚠ ตรวจกับ **รหัสสินค้าแถวแรกที่กรอก** เท่านั้น — ให้ตรงกับกล่องราคาบนฟอร์ม

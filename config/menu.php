@@ -220,6 +220,14 @@ return [
         'permission' => 'colorrate read',
     ],
 
+    // ราคาทุน (master) — ตาราง pdprice = ตัวตั้งต้นของราคาขาย 1/2/3 — 15/12/2569
+    'PdPrice' => [
+        'title' => 'ราคาทุน',
+        'icon' => 'ti-coin',
+        'route_name' => 'pdprice.index',
+        'permission' => 'pdprice read',
+    ],
+
     // ตารางวันหยุดนักขัตฤกษ์ (master data) — เพิ่ม 01/09/2569
     'Holiday' => [
         'title' => 'วันหยุดนักขัตฤกษ์',

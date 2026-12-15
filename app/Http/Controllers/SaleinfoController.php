@@ -99,7 +99,7 @@ class SaleinfoController extends Controller
      */
     private const ACCESS_TABS = [
         'compo'   => ['table' => 'access_compo',   'search' => ['PdCode', 'PdCodes', 'TestNo', 'ChangeNo']],
-        'pdprice' => ['table' => 'access_pdprice', 'search' => ['PdCode']],
+        'pdprice' => ['table' => 'pdprice', 'search' => ['PdCode']],
         'testmai' => ['table' => 'access_testmai', 'search' => ['TestNo', 'Lotno', 'TDecs', 'CCode', 'CName', 'Resin', 'Matcher']],
     ];
 
@@ -143,7 +143,7 @@ class SaleinfoController extends Controller
     /**
      * GET — ค้นหาราคาสินค้า (modal "New Price")
      *
-     * ราคาทุนมาจากตาราง `access_pdprice` (สำเนาของ PdPrice ในไฟล์ Access)
+     * ราคาทุนมาจากตาราง `pdprice` (สำเนาของ PdPrice ในไฟล์ Access)
      * แล้วคิดราคาขายตามตารางเงื่อนไขของลูกค้าใน `config/product_price.php`
      *   ราคาขาย 1 = Price × คูณ ÷ หาร + บวก → ราคาขาย 2 = 1 × 1.14 → ราคาขาย 3 = 2 × 1.30
      */
@@ -190,7 +190,7 @@ class SaleinfoController extends Controller
      * ราคา 1/2/3 + DB ใช้เครื่องคิดราคาตัวเดียวกับทั้งระบบ (ProductPriceService)
      * โดย **ต้นทุน = `access_testmai.TNet`** (= ผลรวม CNet ของสูตรในใบนั้น ตรวจกับข้อมูลจริงแล้ว)
      * ส่วนรหัสที่ใช้เลือก "เงื่อนไข" คือ `access_testmai.SPdCode` (19/10/2569 — เดิมใช้เบอร์จาก access_compo)
-     * จึงคิดราคาได้แม้ยังไม่ได้ตั้งเบอร์ / เบอร์ยังไม่มีใน `access_pdprice`
+     * จึงคิดราคาได้แม้ยังไม่ได้ตั้งเบอร์ / เบอร์ยังไม่มีใน `pdprice`
      */
     public function testPrice(Request $request, ProductPriceService $prices)
     {
