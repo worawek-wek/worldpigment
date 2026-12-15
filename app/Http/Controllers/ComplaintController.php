@@ -53,19 +53,10 @@ class ComplaintController extends Controller
         'DamageNo' => 'เลขที่ใบ Damage', 'damageCOST' => 'ค่าเสียหาย (Damage)',
     ];
 
-    /** รายงาน Excel 4 แบบ (กล่องสรุปรายงานผลในสเปก) */
-    public const EXPORT_TYPES = [
-        'date'     => '1) เรียงตามวันที่ออก NCR',
-        'product'  => '2) เรียงตามรหัสสินค้า',
-        'customer' => '3) เรียงตามรหัสลูกค้า',
-        'ncr'      => '4) เฉพาะที่มี NCRNo (เรียงตามวันที่ออก NCR → NCRNo)',
-    ];
-
     public function index()
     {
         return view('complaint.index', [
             'degrees'     => Nc::degreeOptions(),
-            'exportTypes' => self::EXPORT_TYPES,
         ]);
     }
 
@@ -143,7 +134,9 @@ class ComplaintController extends Controller
             ->editColumn('ComplainNO', fn ($r) => $r->ComplainNO ?: '-')
             ->addColumn('customer', fn ($r) => (!$r->custno && !$r->custname) ? '-'
                 : '<div class="nc-clip" style="max-width:200px" title="'.e($r->custname).'">'.e($r->custname ?: '-').'</div><small class="text-muted">'.e($r->custno).'</small>')
-            ->editColumn('ProdNo', fn ($r) => $r->ProdNo ?: '-')
+            // ป้าย "เตือนผลิต" ใต้รหัสสินค้าเมื่อติ๊กแจ้งเตือนการผลิต (15/12/2569 ตามที่ผู้ใช้สั่ง)
+            ->editColumn('ProdNo', fn ($r) => ($r->ProdNo ? e($r->ProdNo) : '-')
+                .($r->ProdAlert ? '<div><span class="badge bg-label-danger mt-1">เตือนผลิต</span></div>' : ''))
             ->editColumn('LotNo', fn ($r) => $r->LotNo ?: '-')
             ->editColumn('Subject', fn ($r) => $text($r->Subject, 260))
             ->addColumn('degree_label', function ($r) {
@@ -172,7 +165,7 @@ class ComplaintController extends Controller
             // <button type="button" class="btn btn-sm btn-icon btn-danger btn_delete" data-id="ID" title="ลบ"><i class="ti ti-trash ti-sm"></i></button>
             ->orderColumn('customer', 'nc.custname $1')
             ->orderColumn('degree_label', 'nc.degree $1')
-            ->rawColumns(['customer', 'Subject', 'degree_label', 'NCRNo', 'CauseType', 'Cause', 'Correct', 'Protect', 'ProdAlert', 'btnaction'])
+            ->rawColumns(['customer', 'ProdNo', 'Subject', 'degree_label', 'NCRNo', 'CauseType', 'Cause', 'Correct', 'Protect', 'ProdAlert', 'btnaction'])
             ->make(true);
     }
 
@@ -456,15 +449,18 @@ class ComplaintController extends Controller
         return response()->json(['status' => 200, 'message' => 'ลบข้อมูลเรียบร้อย']);
     }
 
-    // ───────────────────────── Export Excel (4 แบบ) ─────────────────────────
+    // ───────────────────────── Export Excel ─────────────────────────
 
     /**
      * คอลัมน์ = ช่องที่อยู่บนฟอร์ม nc (ตามผัง Access) — ตัดช่องที่ไม่อยู่บนฟอร์มออกแล้ว (ผู้ใช้สั่ง 26/11/2569)
-     * ลำดับรอง = Complaint No. น้อย → มาก แล้วค่อย "NCR ภายใน" (ค่าที่ไม่ใช่ตัวเลข) ต่อท้าย
+     * ตัวกรอง (15/12/2569 ตามที่ผู้ใช้สั่ง — ติ๊กได้หลายข้อรวมกันแบบ AND): 1) วันที่ออกเอกสาร date_from/date_to (ผ่าน filtered())
+     *   2) รหัสสินค้า prodno · 3) รหัสลูกค้า custno — ตรงตัว (TRIM, ไม่สนตัวพิมพ์) · ไม่ส่งอะไรเลย = ทุกแถว
+     * เรียง = วันที่ออกเอกสาร → Complaint No. น้อย → มาก แล้วค่อย "NCR ภายใน" (ค่าที่ไม่ใช่ตัวเลข) ต่อท้าย
      */
     public function exportExcel(Request $request)
     {
-        $type = array_key_exists($request->type, self::EXPORT_TYPES) ? $request->type : 'date';
+        $prodno = trim((string) $request->prodno);
+        $custno = trim((string) $request->custno);
 
         // ไม่กรองวันที่ = ทุกแถว (~2,400) ใช้หน่วยความจำ > 128M ตอนเขียนไฟล์ Excel (ทดสอบ 26/11/2569)
         ini_set('memory_limit', '512M');
@@ -480,60 +476,52 @@ class ComplaintController extends Controller
             })
             ->select('nc.*', 'result.rem as degree_name',
                 'treat.claim as t_claim', 'treat.TreatNo as t_no', 'treat.TreatRaw as t_raw', 'treat.TreatKG as t_kg',
-                'treat.TreatDetail as t_detail', 'treat.TreatProcess as t_process', 'treat.TreatQC as t_qc', 'treat.TreatPack as t_pack',
-                'treat.DamageNo as t_dmg_no', 'treat.damageCOST as t_dmg_cost');
+                'treat.TreatDetail as t_detail', 'treat.TreatProcess as t_process', 'treat.TreatQC as t_qc', 'treat.TreatPack as t_pack');
 
-        switch ($type) {
-            case 'product':
-                $q->orderByRaw("nc.ProdNo IS NULL OR nc.ProdNo = '', nc.ProdNo")->orderByRaw($complainOrder);
-                break;
-            case 'customer':
-                $q->orderByRaw("nc.custno IS NULL OR nc.custno = '', nc.custno")->orderByRaw($complainOrder);
-                break;
-            case 'ncr':
-                $q->whereRaw("TRIM(nc.NCRNo) NOT IN ('', '-', '--')")->whereNotNull('nc.NCRNo')
-                  ->orderBy('nc.NCRDate')->orderByRaw('nc.NCRNo');
-                break;
-            default:
-                $q->orderBy('nc.NCRDate')->orderByRaw($complainOrder);
-        }
+        $q->when($prodno !== '', fn ($w) => $w->whereRaw('UPPER(TRIM(nc.ProdNo)) = ?', [mb_strtoupper($prodno)]))
+          ->when($custno !== '', fn ($w) => $w->whereRaw('UPPER(TRIM(nc.custno)) = ?', [mb_strtoupper($custno)]))
+          ->orderBy('nc.NCRDate')->orderByRaw($complainOrder);
         $q->orderBy('nc.id');
 
         $rows = $q->get();
 
+        $num = fn ($v) => $v === null ? null : (float) $v;
         $cols = [
-            // [หัวคอลัมน์ (ป้ายเดียวกับฟอร์ม), ค่า, รูปแบบ num|wrap]
-            // เรียงตามฟอร์ม (10/12/2569 ตามที่ผู้ใช้สั่ง) — ส่วนบน 1–19 แล้วต่อด้วยส่วนที่แก้ไข
-            ['วันที่ออก NCR',      fn ($r) => $this->fmtDate($r->NCRDate)],
-            ['เลขที่ใบร้องเรียน',   fn ($r) => $r->ComplainNO],
+            // [หัวคอลัมน์, ค่า, รูปแบบ num|wrap]
+            // หัว/ลำดับตามรูปที่ผู้ใช้ส่งมา (15/12/2569) — ตัดเลขที่ใบ Damage + ค่าเสียหาย (Damage) ออก · เพิ่มยอดรวม = ค่า material + process + QC + packing + อื่นๆ (เคลม)
+            ['วันที่ออกเอกสาร',     fn ($r) => $this->fmtDate($r->NCRDate)],
+            ['Complaint No.',     fn ($r) => $r->ComplainNO],
             ['รหัสลูกค้า',         fn ($r) => $r->custno],
             ['ชื่อลูกค้า',          fn ($r) => $r->custname],
             ['รหัสสินค้า',         fn ($r) => $r->ProdNo],
-            ['LotNo',            fn ($r) => $r->LotNo],
-            ['น้ำหนัก (กก.)',      fn ($r) => $r->QTY === null ? null : (float) $r->QTY, 'num'],
-            ['แจ้งเตือนการผลิต',    fn ($r) => $r->ProdAlert ? '✓' : ''],
-            ['ปัญหา',             fn ($r) => $r->Subject, 'wrap'],
+            ['Lot No.',           fn ($r) => $r->LotNo],
+            ['น้ำหนัก (กก.)',      fn ($r) => $num($r->QTY), 'num'],
+            ['แจ้งเตือนผลิต',      fn ($r) => $r->ProdAlert ? '✓' : ''],
+            ['ปัญหาที่พบ',         fn ($r) => $r->Subject, 'wrap'],
             ['ผลการตรวจสอบ',       fn ($r) => $r->degree ? $r->degree.' = '.($r->degree_name ?? '') : ''],
-            ['Off Spec',         fn ($r) => $r->OffSpec ? '✓' : ''],
-            ['NCRNo',            fn ($r) => Nc::isRealNcrNo($r->NCRNo) ? $r->NCRNo : '-'],
+            ['OFF SPEC',          fn ($r) => $r->OffSpec ? '✓' : ''],
+            ['NCR No.',           fn ($r) => Nc::isRealNcrNo($r->NCRNo) ? $r->NCRNo : '-'],
             ['สรุปสาเหตุ',         fn ($r) => $r->CauseType],
             ['วันที่สรุปสาเหตุ',     fn ($r) => $this->fmtDate($r->CauseDate)],
             ['สาเหตุ',            fn ($r) => $r->Cause, 'wrap'],
-            ['วิธีแก้ไข',          fn ($r) => $r->Correct, 'wrap'],
-            ['วิธีป้องกัน',         fn ($r) => $r->Protect, 'wrap'],
-            ['การติดตามผล + ความเห็น ผู้บริหาร', fn ($r) => $r->MGRcomment, 'wrap'],
+            ['การแก้ไข',          fn ($r) => $r->Correct, 'wrap'],
+            ['การป้องกัน',         fn ($r) => $r->Protect, 'wrap'],
+            ['การติดตามผล',        fn ($r) => $r->MGRcomment, 'wrap'],
             ['วันที่ปิดประเด็น',     fn ($r) => $this->fmtDate($r->CloseDate)],
-            // ส่วนที่แก้ไข (treat) — ไม่มีแถว = ว่าง · เลขที่ใบ Damage ซ่อนบนฟอร์มแต่ยังออกใน Excel (ไว้หน้าค่าเสียหาย ตามตำแหน่งในฟอร์ม)
+            // ส่วนที่แก้ไข (treat) — ไม่มีแถว = ว่าง
             ['เลขที่ใบแก้ไข',       fn ($r) => $r->t_no],
-            ['น้ำหนักแก้ไข (กก.)',   fn ($r) => $r->t_kg === null ? null : (float) $r->t_kg, 'num'],
+            ['น้ำหนักแก้ไข (กก.)',   fn ($r) => $num($r->t_kg), 'num'],
             ['รายละเอียดแก้ไข',     fn ($r) => $r->t_detail, 'wrap'],
-            ['ค่าวัตถุดิบ',         fn ($r) => $r->t_raw === null ? null : (float) $r->t_raw, 'num'],
-            ['ค่า process',        fn ($r) => $r->t_process === null ? null : (float) $r->t_process, 'num'],
-            ['ค่า QC',             fn ($r) => $r->t_qc === null ? null : (float) $r->t_qc, 'num'],
-            ['ค่า packing',        fn ($r) => $r->t_pack === null ? null : (float) $r->t_pack, 'num'],
-            ['ค่า อื่นๆ (เคลม)',     fn ($r) => $r->t_claim === null ? null : (float) $r->t_claim, 'num'],
-            ['เลขที่ใบ Damage',     fn ($r) => $r->t_dmg_no],
-            ['ค่าเสียหาย (Damage)', fn ($r) => $r->t_dmg_cost === null ? null : (float) $r->t_dmg_cost, 'num'],
+            ['ค่า material',       fn ($r) => $num($r->t_raw), 'num'],
+            ['ค่า process',        fn ($r) => $num($r->t_process), 'num'],
+            ['ค่า QC',             fn ($r) => $num($r->t_qc), 'num'],
+            ['ค่า packing',        fn ($r) => $num($r->t_pack), 'num'],
+            ['ค่า อื่นๆ (เคลม)',     fn ($r) => $num($r->t_claim), 'num'],
+            ['ยอดรวม',            function ($r) {
+                $parts = [$r->t_raw, $r->t_process, $r->t_qc, $r->t_pack, $r->t_claim];
+                // ไม่มีแถว treat (ทุกช่องว่าง) = ว่าง ไม่ใช่ 0
+                return count(array_filter($parts, fn ($v) => $v !== null)) ? array_sum(array_map('floatval', $parts)) : null;
+            }, 'num'],
         ];
 
         $spreadsheet = new Spreadsheet();
@@ -542,8 +530,13 @@ class ComplaintController extends Controller
         $last = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($cols));
 
         $period = trim(($request->date_from ? 'ตั้งแต่ '.$request->date_from : '').' '.($request->date_to ? 'ถึง '.$request->date_to : ''));
-        $sheet->setCellValue('A1', 'รายงาน Complaint & NCR — '.self::EXPORT_TYPES[$type]);
-        $sheet->setCellValue('A2', ($period ?: 'ทุกช่วงวันที่').' · พบ '.$rows->count().' รายการ · พิมพ์ '.now()->format('d/m/Y H:i'));
+        $cond = array_filter([
+            'วันที่ออกเอกสาร: '.($period ?: 'ทุกช่วงวันที่'),
+            $prodno !== '' ? 'รหัสสินค้า: '.$prodno : null,
+            $custno !== '' ? 'รหัสลูกค้า: '.$custno : null,
+        ]);
+        $sheet->setCellValue('A1', 'รายงาน Complaint & NC Report');
+        $sheet->setCellValue('A2', implode(' · ', $cond).' · พบ '.$rows->count().' รายการ · พิมพ์ '.now()->format('d/m/Y H:i'));
         $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
 
         foreach ($cols as $i => $c) {
@@ -579,7 +572,7 @@ class ComplaintController extends Controller
         }
         $sheet->freezePane('A5');
 
-        $fileName = 'complaint-ncr-'.$type.'-'.now()->format('Ymd-His').'.xls';
+        $fileName = 'complaint-ncr-'.now()->format('Ymd-His').'.xls';
 
         return response()->streamDownload(function () use ($spreadsheet) {
             (new \PhpOffice\PhpSpreadsheet\Writer\Xls($spreadsheet))->save('php://output');

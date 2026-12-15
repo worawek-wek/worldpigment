@@ -121,31 +121,46 @@
         </div>
     </div>
 
-    {{-- Export Excel — 4 แบบตามกล่อง "การแสดงข้อมูล สรุปรายงานผล" ในสเปก --}}
+    {{-- Export Excel — เลือกตัวกรองได้หลายข้อ 1+2 / 1+3 / 1+2+3 (15/12/2569 ตามที่ผู้ใช้สั่ง) --}}
     <div class="modal fade modalHeadDecor" id="ncExportModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title"><i class="ti ti-file-spreadsheet me-1"></i>สรุปรายงานผล (Excel)</h5>
+                    <h5 class="modal-title"><i class="ti ti-file-spreadsheet me-1"></i>รายงาน Complaint &amp; NC Report (Excel)</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        @foreach($exportTypes as $key => $label)
-                            <div class="form-check mb-1">
-                                <input class="form-check-input" type="radio" name="nc_export_type" id="nc_ex_{{ $key }}"
-                                    value="{{ $key }}" {{ $loop->first ? 'checked' : '' }}>
-                                <label class="form-check-label" for="nc_ex_{{ $key }}">{{ $label }}</label>
-                            </div>
-                        @endforeach
-                        <div class="form-text">คอลัมน์ = ช่องบนฟอร์ม · ลำดับรองเรียงตามเลขที่ใบร้องเรียน น้อย → มาก แล้วต่อด้วย NCR ภายใน</div>
+                        <div class="form-check mb-1">
+                            <input class="form-check-input nc-ex-opt" type="checkbox" id="nc_ex_use_date" data-target="#nc_ex_date_box">
+                            <label class="form-check-label fw-semibold" for="nc_ex_use_date">1) วันที่ออกเอกสาร</label>
+                        </div>
+                        <div class="input-group ps-4" id="nc_ex_date_box">
+                            <span class="input-group-text">ตั้งแต่วันที่ :</span>
+                            <input type="text" class="form-control nc-export-date" id="nc_ex_from">
+                            <span class="input-group-text">ถึงวันที่ :</span>
+                            <input type="text" class="form-control nc-export-date" id="nc_ex_to">
+                        </div>
                     </div>
-                    <label class="form-label">ช่วงวันที่ออก NCR</label>
-                    <div class="input-group mb-3">
-                        <input type="text" class="form-control nc-export-date" id="nc_ex_from" placeholder="ตั้งแต่ (DD/MM/YY)">
-                        <input type="text" class="form-control nc-export-date" id="nc_ex_to" placeholder="ถึง (DD/MM/YY)">
+                    <div class="mb-3">
+                        <div class="form-check mb-1">
+                            <input class="form-check-input nc-ex-opt" type="checkbox" id="nc_ex_use_prod" data-target="#nc_ex_prod">
+                            <label class="form-check-label fw-semibold" for="nc_ex_use_prod">2) เฉพาะรหัสสินค้า</label>
+                        </div>
+                        <div class="ps-4">
+                            <input type="text" class="form-control" id="nc_ex_prod" maxlength="30" placeholder="รหัสสินค้า">
+                        </div>
                     </div>
-                    <div class="form-text mb-3">เว้นว่าง = ทุกช่วงวันที่</div>
+                    <div class="mb-3">
+                        <div class="form-check mb-1">
+                            <input class="form-check-input nc-ex-opt" type="checkbox" id="nc_ex_use_cust" data-target="#nc_ex_cust">
+                            <label class="form-check-label fw-semibold" for="nc_ex_use_cust">3) เฉพาะรหัสลูกค้า</label>
+                        </div>
+                        <div class="ps-4">
+                            <input type="text" class="form-control" id="nc_ex_cust" maxlength="10" placeholder="รหัสลูกค้า">
+                        </div>
+                    </div>
+                    <div class="form-text mb-3">เลือกได้หลายข้อพร้อมกัน (1+2 · 1+3 · 1+2+3) · รหัสสินค้า / รหัสลูกค้า ต้องตรงตัว · เรียงตามวันที่ออกเอกสาร → เลขที่ใบร้องเรียน</div>
                     <div class="d-flex justify-content-end gap-2">
                         <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">ปิด</button>
                         <button type="button" class="btn btn-success" id="btn_nc_export">
@@ -236,13 +251,32 @@
         plInitFilterToggle({ box: '#ncFilterBox', table: '#dataTable', reset: clearNcFilters });
     });
 
-    // ───────── Export Excel ─────────
+    // ───────── Export Excel (15/12/2569 — ติ๊กตัวกรองได้หลายข้อ) ─────────
+    // พิมพ์/เลือกในช่องของข้อไหน = ติ๊กข้อนั้นให้เอง
+    $(document).on('input change', '#nc_ex_from, #nc_ex_to', function () {
+        if ($('#nc_ex_from').val() || $('#nc_ex_to').val()) $('#nc_ex_use_date').prop('checked', true);
+    });
+    $(document).on('input', '#nc_ex_prod', function () { if (this.value.trim()) $('#nc_ex_use_prod').prop('checked', true); });
+    $(document).on('input', '#nc_ex_cust', function () { if (this.value.trim()) $('#nc_ex_use_cust').prop('checked', true); });
+
     $(document).on('click', '#btn_nc_export', function () {
-        var params = {
-            type: $('input[name="nc_export_type"]:checked').val(),
-            date_from: $('#nc_ex_from').val(),
-            date_to: $('#nc_ex_to').val()
-        };
+        var useDate = $('#nc_ex_use_date').is(':checked'),
+            useProd = $('#nc_ex_use_prod').is(':checked'),
+            useCust = $('#nc_ex_use_cust').is(':checked'),
+            params = {}, msg = '';
+
+        if (!useDate && !useProd && !useCust) msg = 'กรุณาเลือกเงื่อนไขอย่างน้อย 1 ข้อ';
+        else if (useDate && !$('#nc_ex_from').val() && !$('#nc_ex_to').val()) msg = 'กรุณากรอกวันที่ออกเอกสาร';
+        else if (useProd && !$('#nc_ex_prod').val().trim()) msg = 'กรุณากรอกรหัสสินค้า';
+        else if (useCust && !$('#nc_ex_cust').val().trim()) msg = 'กรุณากรอกรหัสลูกค้า';
+        if (msg) {
+            Swal.fire({ icon: 'warning', title: msg, target: '#ncExportModal', heightAuto: false });
+            return;
+        }
+
+        if (useDate) { params.date_from = $('#nc_ex_from').val(); params.date_to = $('#nc_ex_to').val(); }
+        if (useProd) params.prodno = $('#nc_ex_prod').val().trim();
+        if (useCust) params.custno = $('#nc_ex_cust').val().trim();
         window.location = "{{ route('complaint.export_excel') }}?" + $.param(params);
     });
 
