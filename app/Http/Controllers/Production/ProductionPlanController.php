@@ -314,7 +314,9 @@ class ProductionPlanController extends Controller
             'SendDate', // วันที่กำหนดทบทวนล่าสุด (tb_planning.senddate) — 12/11/2569 ตามที่ผู้ใช้สั่ง
             'Custwant',
             // 'Quantity' (tb_planning.quantity = น้ำหนัก PO) → น้ำหนัก TP (tb_planning.weight) — 09/11/2569 ตามที่ผู้ใช้สั่ง
-            'วันเวลาบรรจุเสร็จ', 'Itemno', 'น้ำหนัก TP', 'MachineNo', 'สถานะภายใน',
+            'วันเวลาบรรจุเสร็จ', 'Itemno', 'น้ำหนัก TP', 'MachineNo',
+            'นน.ผลิตได้รวม', // tb_planning.weight_produced — ก่อนสถานะ ให้ตรงกับตารางเว็บ (15/12/2569 ตามที่ผู้ใช้สั่ง)
+            'สถานะภายใน',
             'ส่งคืนเม็ด Resin', 'เลขที่ใบส่ง', // tb_planning.resin_return / delivery_no — 24/11/2569
         ];
     }
@@ -328,8 +330,8 @@ class ProductionPlanController extends Controller
         $sheet->setTitle('วางแผนการผลิต');
 
         $headers = $this->reportHeaders();
-        $cols    = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N'];
-        $lastCol = 'N';
+        $cols    = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O'];
+        $lastCol = 'O';
 
         // หัวรายงาน
         $sheet->setCellValue('A1', 'รายงานวางแผนการผลิต');
@@ -384,10 +386,12 @@ class ProductionPlanController extends Controller
             // น้ำหนัก TP (tb_planning.weight) แทน quantity — 09/11/2569
             $sheet->setCellValue("J{$r}", $row->weight !== null ? number_format($row->weight, 2) : '-');
             $sheet->setCellValueExplicit("K{$r}", $row->machine_no ?: '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
-            $sheet->setCellValue("L{$r}", $status);
+            // นน.ผลิตได้รวม (tb_planning.weight_produced) — 15/12/2569 ตามที่ผู้ใช้สั่ง
+            $sheet->setCellValue("L{$r}", $row->weight_produced !== null && $row->weight_produced !== '' ? number_format((float) $row->weight_produced, 2) : '-');
+            $sheet->setCellValue("M{$r}", $status);
             // ส่งคืนเม็ด Resin / เลขที่ใบส่ง (24/11/2569)
-            $sheet->setCellValueExplicit("M{$r}", ($row->resin_return ?? '') !== '' ? $row->resin_return : '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
-            $sheet->setCellValueExplicit("N{$r}", ($row->delivery_no ?? '') !== '' ? $row->delivery_no : '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("N{$r}", ($row->resin_return ?? '') !== '' ? $row->resin_return : '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("O{$r}", ($row->delivery_no ?? '') !== '' ? $row->delivery_no : '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $r++;
         }
 
