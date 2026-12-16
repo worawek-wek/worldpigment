@@ -221,6 +221,17 @@ class ReportController extends Controller
                 $it->job_key = null;
             }
 
+            // step_key = วันที่ + เวลา ของขั้นตอนแรก (work_date + start_time) — ใช้เรียงงานภายในเครื่อง
+            // (16/12/2569 ตามที่ผู้ใช้สั่ง — เดิมใช้ job_key = วันที่ Inplan + เวลาของขั้นตอนแรก)
+            // ขั้นตอนแรกไม่มี work_date → ใช้ job_key เดิมแทน · job_key ยังใช้หา "วันเก่าสุดของเครื่อง" ตามเดิม
+            $first = $steps->first();
+            if ($first && $first->work_date) {
+                $st = $first->start_time ? substr($first->start_time, 0, 8) : '00:00:00';
+                $it->step_key = substr($first->work_date, 0, 10).' '.$st;
+            } else {
+                $it->step_key = $it->job_key;
+            }
+
             // วันของงาน (ใช้จัดกลุ่มคิวต่อวัน + กันลากข้ามวันฝั่ง UI) = inplan (= วันที่ของ job_key)
             $it->day_key    = $day;
             $it->queue_sort = $it->queue_sort === null ? null : (int) $it->queue_sort;
@@ -249,7 +260,7 @@ class ReportController extends Controller
                 // เรียงภายในกลุ่มเครื่อง:
                 //   1) วันเก่าก่อน (day_key; ไม่มีวัน → ท้ายสุด)
                 //   2) ภายในวันเดียวกัน: ลำดับคิวที่จัดไว้ (queue_sort) มาก่อน — ยังไม่จัดคิว (NULL) ไปท้ายวัน
-                //   3) fallback: เวลาเริ่มขั้นตอน (job_key) แล้วตามด้วย id
+                //   3) fallback: วันที่ + เวลาเริ่มของขั้นตอนแรก (step_key — 16/12/2569) แล้วตามด้วย id
                 $sorted = $items->sort(function ($x, $y) use ($compareInplan) {
                     $c = $compareInplan($x->day_key, $y->day_key);
                     if ($c !== 0) {
@@ -270,7 +281,8 @@ class ReportController extends Controller
                         }
                     }
 
-                    $c = $compareInplan($x->job_key, $y->job_key);
+                    // วันที่ + เวลาของขั้นตอนแรก (step_key) — 16/12/2569
+                    $c = $compareInplan($x->step_key, $y->step_key);
                     return $c !== 0 ? $c : ($x->id <=> $y->id);
                 })->values();
 

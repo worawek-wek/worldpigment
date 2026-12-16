@@ -52,6 +52,12 @@
     // เวลาที่เปลี่ยน senddate ล่าสุด (senddate_changed_at) — ค่าเดียว โชว์รวมด้านบน modal (ไม่ผูกรายบรรทัด)
     $senddate_changed_at = $planning_item?->senddate_changed_at;
 
+    // ประวัติการเปลี่ยน senddate พร้อมหมายเหตุ (tb_planning_senddate_log, 16/12/2569)
+    // senddate_log (comma) ยังเขียนทุกครั้ง → ค่าเดิมช่วงแรกที่ไม่มีแถวในตารางใหม่ = ประวัติก่อนมีหมายเหตุ
+    $senddate_remark_logs = $planning_item ? $planning_item->senddateLogs()->get() : collect();
+    $senddate_legacy_logs = array_slice($senddate_logs, 0, max(0, count($senddate_logs) - $senddate_remark_logs->count()));
+    $senddate_original    = $planning_item && $planning_item->senddate ? substr($planning_item->senddate, 0, 10) : '';
+
     // ออเดอร์ (header แม่) ถูกปิดแล้วหรือยัง — ถ้าปิดแล้ว modal นี้จะเป็นโหมดอ่านอย่างเดียว (กดได้แค่ยกเลิก)
     $order_closed = ($parent_header?->end_order ?? 'N') === 'Y';
 @endphp
@@ -215,9 +221,22 @@
             <div class="col-md-4 of-row">
                 <label class="form-label">วันที่กำหนดทบทวน (senddate)</label>
                 <div class="of-ctl">
+                    {{-- data-original = senddate ใน DB ตอนเปิดฟอร์ม · เปลี่ยนจากค่าเดิม → ต้องกรอกหมายเหตุ (16/12/2569) --}}
                     <input type="text" name="senddate"
                         value="{{ $planning_item ? ($planning_item->senddate ? substr($planning_item->senddate, 0, 10) : '') : ($od['senddate'] ?? '') }}"
+                        data-original="{{ $senddate_original }}"
                         class="form-control flatpickr-date" autocomplete="off" placeholder="วว/ดด/ปปปป">
+                    {{-- หมายเหตุการเปลี่ยนแปลง — โผล่เมื่อแก้ senddate ของ item ที่มีค่าเดิมอยู่แล้ว (เก็บ tb_planning_senddate_log) --}}
+                    @if($senddate_original !== '')
+                        <div id="senddate_remark_box" class="mt-1 d-none">
+                            <textarea name="senddate_remark" id="senddate_remark" rows="2" maxlength="255"
+                                class="form-control form-control-sm"
+                                placeholder="หมายเหตุการเปลี่ยนแปลง (บังคับกรอก)"></textarea>
+                            <div class="form-text text-danger small">
+                                <i class="ti ti-alert-circle me-1"></i>เปลี่ยนวันที่กำหนดทบทวน ต้องกรอกหมายเหตุ
+                            </div>
+                        </div>
+                    @endif
                     {{-- ปุ่มประวัติ senddate ย้ายจากใน label มาไว้ใต้ช่อง (label อยู่ซ้ายแล้ว ไม่มีที่ให้ปุ่ม) --}}
                     @if($planning_item && count($senddate_logs))
                         <div class="form-text">
@@ -842,7 +861,7 @@
 
 {{-- ── Modal ประวัติวันที่กำหนดทบทวน (senddate_log) ── --}}
 <div class="modal fade" id="senddate_log_modal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered" style="max-width:300px;">
+    <div class="modal-dialog modal-dialog-centered" style="max-width:720px;">
         <div class="modal-content">
             <div class="modal-header" style="background-color:#3A8EBA; padding:.75rem 1.25rem;">
                 <h6 class="modal-title text-white mb-0">
@@ -862,14 +881,43 @@
                     </div>
                 @endif
                 @if(count($senddate_logs))
-                    <ul class="list-group list-group-flush">
-                        @foreach($senddate_logs as $i => $log_date)
-                            <li class="list-group-item d-flex align-items-center px-0">
-                                <span class="badge bg-label-secondary me-2">{{ $i + 1 }}</span>
-                                <span>{{ $log_date !== '' ? \Carbon\Carbon::parse($log_date)->format('d/m/Y') : '-' }}</span>
-                            </li>
-                        @endforeach
-                    </ul>
+                    {{-- 16/12/2569: ตารางเดียว — แถวช่วงแรกจาก senddate_log (ก่อนมีหมายเหตุ) + แถวจาก tb_planning_senddate_log --}}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0 small">
+                            <thead class="table-light">
+                                <tr class="text-center">
+                                    <th style="width:40px;">#</th>
+                                    <th class="text-nowrap">วันที่เดิม</th>
+                                    <th class="text-nowrap">เปลี่ยนเป็น</th>
+                                    <th>หมายเหตุการเปลี่ยนแปลง</th>
+                                    <th class="text-nowrap">ผู้แก้ไข / เวลา</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($senddate_legacy_logs as $i => $log_date)
+                                    <tr>
+                                        <td class="text-center">{{ $i + 1 }}</td>
+                                        <td class="text-nowrap">{{ $log_date !== '' ? \Carbon\Carbon::parse($log_date)->format('d/m/Y') : '-' }}</td>
+                                        <td class="text-center text-muted">-</td>
+                                        <td class="text-muted fst-italic">(ก่อนมีการบันทึกหมายเหตุ)</td>
+                                        <td class="text-center text-muted">-</td>
+                                    </tr>
+                                @endforeach
+                                @foreach($senddate_remark_logs as $j => $log)
+                                    <tr>
+                                        <td class="text-center">{{ count($senddate_legacy_logs) + $j + 1 }}</td>
+                                        <td class="text-nowrap">{{ $log->old_senddate ? \Carbon\Carbon::parse($log->old_senddate)->format('d/m/Y') : '-' }}</td>
+                                        <td class="text-nowrap">{{ $log->new_senddate ? \Carbon\Carbon::parse($log->new_senddate)->format('d/m/Y') : '(ล้างค่า)' }}</td>
+                                        <td style="white-space:pre-line;">{{ $log->remark ?: '-' }}</td>
+                                        <td class="text-nowrap">
+                                            {{ $log->changed_by_name ?: ($log->changed_by ?: '-') }}
+                                            <div class="text-muted">{{ $log->changed_at ? $log->changed_at->format('d/m/Y H:i') : '' }}</div>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
                     <div class="mt-2 small text-muted">
                         <i class="ti ti-info-circle me-1"></i>เรียงตามลำดับการเปลี่ยนแปลง (เก่า → ใหม่)
                     </div>
@@ -1777,6 +1825,20 @@ window.wpBindHolidayWarn = function (el, label) {
     $('#tbody_semi').on('click', '.btn_remove_row', function () {
         removeRow($(this).closest('tr'), 'tbody_semi', 'Semi');
     });
+
+    // ── หมายเหตุการเปลี่ยน senddate (16/12/2569) ──
+    // โผล่ช่องหมายเหตุเมื่อค่าต่างจาก data-original (ค่าใน DB ตอนเปิดฟอร์ม) · ตรวจบังคับกรอกตอนกดบันทึกใน index.blade.php
+    (function () {
+        var $sd  = $('#planning_item_form input[name="senddate"]');
+        var $box = $('#senddate_remark_box');
+        if (!$sd.length || !$box.length) return;
+        function syncSenddateRemark() {
+            var changed = ($sd.val() || '').trim() !== ($sd.attr('data-original') || '').trim();
+            $box.toggleClass('d-none', !changed);
+        }
+        $sd.on('change input', syncSenddateRemark);
+        syncSenddateRemark();
+    })();
 
     // ── modal ประวัติ senddate ──
     // ย้าย modal ออกไปเป็น sibling ที่ body (Bootstrap จัดการ stacked modal แบบ sibling ได้ดีกว่าซ้อนใน .modal-content)

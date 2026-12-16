@@ -19,6 +19,7 @@ use App\Models\ProdMethod;
 use App\Models\PlanningProdMethod;
 use App\Models\PlanningPacking;
 use App\Models\PlanningWarehouse;
+use App\Models\PlanningSenddateLog;
 use App\Services\HolidayService;
 use App\Services\AccessControl;
 
@@ -845,6 +846,7 @@ class ProductionPlanController extends Controller
             'mdate'              => 'nullable|date',
             'custwant'           => 'nullable|date',
             'senddate'           => 'nullable|date',
+            'senddate_remark'    => 'nullable|string|max:255', // หมายเหตุการเปลี่ยน senddate (16/12/2569)
             // สถานะวิธีการผลิต (การ์ดสีน้ำเงิน) — array คู่ขนาน
             'prod_method_id'     => 'nullable|array',
             'prod_method_id.*'   => 'nullable|integer|exists:tb_prod_method,id',
@@ -933,6 +935,27 @@ class ProductionPlanController extends Controller
         $weight_short = null; // ผลเช็คน้ำหนัก เมื่อจบงานครบแต่ไม่ปิดออเดอร์เพราะน้ำหนักไม่ถึง (26/10/2569)
         $weight_touched = true; // เพิ่ม item ใหม่ = นับว่าแก้ · แก้ไข item เดิมคำนวณด้านล่าง
 
+        // หมายเหตุการเปลี่ยนวันที่กำหนดทบทวน (16/12/2569 ตามที่ผู้ใช้สั่ง)
+        //   แก้ item เดิมที่มี senddate อยู่แล้ว และค่าเปลี่ยนไป → ต้องกรอกหมายเหตุ ไม่งั้น 422 (ตรวจก่อนแตะ DB)
+        //   เงื่อนไข "มีค่าเดิม + เปลี่ยน" เดียวกับการเขียน senddate_log ด้านล่าง
+        $senddate_remark = trim((string) $request->input('senddate_remark', ''));
+        $senddate_change = null; // [old, new] เมื่อมีการเปลี่ยน senddate ในรอบนี้
+        if ($is_update) {
+            $before   = Planning::find($planning_id);
+            $old_send = $before && $before->senddate ? \Carbon\Carbon::parse($before->senddate)->format('Y-m-d') : null;
+            $new_send = !empty($fields['senddate']) ? \Carbon\Carbon::parse($fields['senddate'])->format('Y-m-d') : null;
+            if ($old_send && $old_send !== $new_send) {
+                if ($senddate_remark === '') {
+                    return response()->json([
+                        'status'                   => 422,
+                        'message'                  => 'กรุณากรอกหมายเหตุการเปลี่ยนวันที่กำหนดทบทวน (senddate)',
+                        'senddate_remark_required' => true,
+                    ]);
+                }
+                $senddate_change = [$old_send, $new_send];
+            }
+        }
+
         DB::beginTransaction();
         try {
             // 1) บันทึก / อัปเดต planning หลัก
@@ -981,6 +1004,11 @@ class ProductionPlanController extends Controller
                 }
 
                 Planning::where('id', $planning_id)->update($fields);
+
+                // 1.1) ประวัติการเปลี่ยน senddate + หมายเหตุ (tb_planning_senddate_log, 16/12/2569)
+                if ($senddate_change) {
+                    $this->logSenddateChange($planning_id, $senddate_change[0], $senddate_change[1], $senddate_remark);
+                }
             } else {
                 $created     = Planning::create($fields);
                 $planning_id = $created->id;
@@ -1056,6 +1084,37 @@ class ProductionPlanController extends Controller
             'planning_header_id' => $fields['planning_header_id'],
             'end_order_auto_closed' => $auto_closed_order,
             'end_order_weight_short' => (bool) $weight_short,
+        ]);
+    }
+
+    /**
+     * บันทึกประวัติการเปลี่ยนวันที่กำหนดทบทวน (senddate) พร้อมหมายเหตุ ลง tb_planning_senddate_log (16/12/2569)
+     * เรียกภายในทรานแซกชันของ saveItem (ตาราง InnoDB ทั้งคู่ — rollback ได้จริง)
+     */
+    private function logSenddateChange($planning_id, ?string $old, ?string $new, string $remark): void
+    {
+        // ผู้ทำ — ระบบมีบัญชี 2 แบบ (emp = พนักงาน, user = admin) · เก็บชื่อ ณ ตอนนั้นไว้ด้วย
+        $account = AccessControl::currentAccount();
+        $byType = $by = $byName = null;
+        if ($account instanceof Emp) {
+            $byType = 'emp';
+            $by     = $account->empno;
+            $byName = trim($account->empname . ' ' . $account->empsur) ?: $account->empno;
+        } elseif ($account) {
+            $byType = 'user';
+            $by     = (string) $account->id;
+            $byName = $account->name;
+        }
+
+        PlanningSenddateLog::create([
+            'planning_id'     => $planning_id,
+            'old_senddate'    => $old,
+            'new_senddate'    => $new,
+            'remark'          => mb_substr($remark, 0, 255),
+            'changed_by_type' => $byType,
+            'changed_by'      => $by,
+            'changed_by_name' => $byName !== null ? mb_substr($byName, 0, 150) : null,
+            'changed_at'      => now(),
         ]);
     }
 

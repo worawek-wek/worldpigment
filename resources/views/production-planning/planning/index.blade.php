@@ -1001,6 +1001,23 @@
         var $btn  = $(this);
         var $form = $('#planning_item_form');
 
+        // เปลี่ยน "วันที่กำหนดทบทวน (senddate)" ของ item ที่มีค่าเดิม → ต้องกรอกหมายเหตุ (16/12/2569 · server ตรวจซ้ำ)
+        var $sd       = $form.find('input[name="senddate"]');
+        var sdOrig    = ($sd.attr('data-original') || '').trim();
+        var $sdRemark = $form.find('#senddate_remark');
+        if ($sdRemark.length && sdOrig !== '' && ($sd.val() || '').trim() !== sdOrig
+                && ($sdRemark.val() || '').trim() === '') {
+            $form.find('#senddate_remark_box').removeClass('d-none');
+            Swal.fire({
+                icon: 'warning',
+                title: 'กรุณากรอกหมายเหตุ',
+                html: 'วันที่กำหนดทบทวน (senddate) มีการเปลี่ยนแปลง<br>จาก <b>' + displayDateTH(sdOrig)
+                    + '</b> เป็น <b>' + displayDateTH(($sd.val() || '').trim()) + '</b><br>กรุณากรอกหมายเหตุการเปลี่ยนแปลงก่อนบันทึก',
+                confirmButtonText: 'ตกลง'
+            }).then(function () { $sdRemark.trigger('focus'); });
+            return;
+        }
+
         // ตรวจว่ามีการแก้ไข "วันที่ต้องการรับ (custwant)" หรือไม่ (เทียบกับ data-original ที่ render มา)
         // ถ้าเปลี่ยน → ให้ยืนยันก่อนบันทึก
         var $cw     = $form.find('input[name="custwant"]');

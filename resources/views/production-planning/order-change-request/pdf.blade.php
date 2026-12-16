@@ -1,7 +1,7 @@
 @php
     use Illuminate\Support\Carbon;
     $fmtNum = function ($v) {
-        if ($v === null || $v === '') return '-';
+        if ($v === null || $v === '') return ''; // ช่องว่างแทน "-" (16/12/2569)
         return rtrim(rtrim(number_format((float) $v, 6, '.', ','), '0'), '.');
     };
     $fmtDate = function ($d) {
@@ -29,6 +29,7 @@
         table.data th { background-color: #eee; text-align: center; }
         .text-center { text-align: center; }
         .text-end { text-align: right; }
+        .tag-close { color: #c0392b; border: 1px solid #c0392b; background-color: #fdecea; font-weight: bold; padding: 0 3px; }
         .footer { margin-top: 24px; width: 100%; }
         .footer td { padding: 4px 8px; font-size: 11px; border: none; }
     </style>
@@ -66,11 +67,17 @@
                     <td>{{ $row['itemno'] ?: '-' }}</td>
                     <td>{{ $row['custname'] ?: '-' }}</td>
                     <td class="text-center">{{ $row['red_bill_code'] ?: '-' }}</td>
-                    <td class="text-center">{{ $fmtDate($row['due_original']) }}</td>
-                    <td class="text-center">{{ $fmtDate($row['due_postpone']) }}</td>
+                    <td class="text-center">{{ $row['due_original'] ? $fmtDate($row['due_original']) : '' }}</td>
+                    <td class="text-center">{{ $row['due_postpone'] ? $fmtDate($row['due_postpone']) : '' }}</td>
+                    @if (!empty($row['show_weight']))
                     <td class="text-end">{{ $fmtNum($row['weight_from']) }}</td>
-                    <td class="text-end">{{ (float) ($row['weight_to'] ?? 0) == 0 ? '-' : $fmtNum($row['weight_to']) }}</td>{{-- เป็น = 0 แสดง "-" (08/11/2569) --}}
-                    <td>{{ $row['reason'] }}</td>
+                    <td class="text-end">{{ (float) ($row['weight_to'] ?? 0) == 0 ? '' : $fmtNum($row['weight_to']) }}</td>{{-- เป็น = 0 → ช่องว่าง (เดิม "-" 08/11/2569 · เปลี่ยน 16/12/2569) --}}
+                    @else
+                    {{-- เปลี่ยนแค่ senddate (ไม่ได้ปิดจบงานในช่วง) = ช่องน้ำหนักว่าง (16/12/2569) --}}
+                    <td class="text-end"></td>
+                    <td class="text-end"></td>
+                    @endif
+                    <td>@if (!empty($row['closed_in_range']))<span class="tag-close">ตัดจบ</span> @endif{{ $row['reason'] }}</td>{{-- ป้ายตัดจบ = Order ปิดจบงานในช่วง (16/12/2569) --}}
                 </tr>
             @empty
                 <tr>

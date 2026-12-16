@@ -4,7 +4,7 @@
     use Illuminate\Support\Carbon;
     // ตัดเลขทศนิยมส่วนเกิน (เก็บได้สูงสุด 6 ตำแหน่ง) ให้อ่านง่าย
     $fmtNum = function ($v) {
-        if ($v === null || $v === '') return '-';
+        if ($v === null || $v === '') return ''; // ช่องว่างแทน "-" (16/12/2569)
         return rtrim(rtrim(number_format((float) $v, 6, '.', ','), '0'), '.');
     };
     // แสดงวันที่แบบ d/m/Y (รับค่า Y-m-d หรือ datetime) — ค่าว่าง/parse ไม่ได้ → '-'
@@ -113,11 +113,17 @@
                                             <td>{{ $row['custname'] ?: '-' }}</td>
                                             <td>{{ $row['red_bill_code'] ?: '-' }}</td>
                                             {{-- data-order = ค่า Y-m-d / ตัวเลขดิบ เพื่อให้ DataTables เรียงตามค่าจริง --}}
-                                            <td class="text-center" data-order="{{ $sortDate($row['due_original']) }}">{{ $fmtDate($row['due_original']) }}</td>
-                                            <td class="text-center" data-order="{{ $sortDate($row['due_postpone']) }}">{{ $fmtDate($row['due_postpone']) }}</td>
+                                            <td class="text-center" data-order="{{ $sortDate($row['due_original']) }}">{{ $row['due_original'] ? $fmtDate($row['due_original']) : '' }}</td>
+                                            <td class="text-center" data-order="{{ $sortDate($row['due_postpone']) }}">{{ $row['due_postpone'] ? $fmtDate($row['due_postpone']) : '' }}</td>
+                                            @if (!empty($row['show_weight']))
                                             <td class="text-end" data-order="{{ (float) ($row['weight_from'] ?? 0) }}">{{ $fmtNum($row['weight_from']) }}</td>
-                                            <td class="text-end" data-order="{{ (float) ($row['weight_to'] ?? 0) }}">{{ (float) ($row['weight_to'] ?? 0) == 0 ? '-' : $fmtNum($row['weight_to']) }}</td>{{-- เป็น = 0 แสดง "-" (08/11/2569) --}}
-                                            <td>{{ $row['reason'] }}</td>
+                                            <td class="text-end" data-order="{{ (float) ($row['weight_to'] ?? 0) }}">{{ (float) ($row['weight_to'] ?? 0) == 0 ? '' : $fmtNum($row['weight_to']) }}</td>{{-- เป็น = 0 → ช่องว่าง (เดิม "-" 08/11/2569 · เปลี่ยน 16/12/2569) --}}
+                                            @else
+                                            {{-- เปลี่ยนแค่ senddate (ไม่ได้ปิดจบงานในช่วง) = ช่องน้ำหนักว่าง (16/12/2569) --}}
+                                            <td class="text-end" data-order="-1"></td>
+                                            <td class="text-end" data-order="-1"></td>
+                                            @endif
+                                            <td>@if (!empty($row['closed_in_range']))<span class="badge bg-label-danger me-1">ตัดจบ</span>@endif{{ $row['reason'] }}</td>{{-- ป้ายตัดจบ = Order ปิดจบงานในช่วง (16/12/2569) --}}
                                         </tr>
                                     @empty
                                         <tr>

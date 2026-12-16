@@ -68,6 +68,12 @@ class Planning extends Model
         return $this->hasMany(PlanningWarehouse::class, 'planning_id')->orderBy('sort');
     }
 
+    // ประวัติการเปลี่ยนวันที่กำหนดทบทวน (senddate) + หมายเหตุ — tb_planning_senddate_log (16/12/2569) เรียงเก่า → ใหม่
+    public function senddateLogs()
+    {
+        return $this->hasMany(PlanningSenddateLog::class, 'planning_id')->orderBy('changed_at')->orderBy('id');
+    }
+
     // สถานะ QC — คอลัมน์ qc_status เก็บเป็น id อ้างอิง master tb_qc_status (09/09/2569)
     public function qcStatus()
     {

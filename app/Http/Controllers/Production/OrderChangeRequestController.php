@@ -137,6 +137,13 @@ class OrderChangeRequestController extends Controller
                 ->selectRaw('(SELECT COALESCE(SUM(weight_packing), 0) FROM tb_planning_packing WHERE tb_planning_packing.planning_id = tb_planning.id) as weight_packing')
                 ->get();
 
+            // หมายเหตุการเปลี่ยน senddate ครั้งล่าสุดของแต่ละ item (tb_planning_senddate_log, 16/12/2569)
+            // query เดียวต่อ header · แถวที่ id มากสุดของแต่ละ planning = ครั้งล่าสุด
+            $senddateRemarks = DB::table('tb_planning_senddate_log')
+                ->whereIn('planning_id', $plannings->pluck('id'))
+                ->orderBy('id')
+                ->pluck('remark', 'planning_id'); // key ซ้ำ → ค่าหลังสุดทับ = ครั้งล่าสุด
+
             // รวมรายการที่ "รหัสสินค้า (itemno) เดียวกัน" เป็นแถวเดียว (คงลำดับตาม id แรกที่พบ)
             foreach ($plannings->groupBy('itemno') as $itemno => $group) {
                 // รายการนี้มีการเปลี่ยน senddate ในช่วงที่เลือกหรือไม่
@@ -175,9 +182,21 @@ class OrderChangeRequestController extends Controller
                     // ขอเลื่อนเป็นวันที่: senddate ปัจจุบันของแถวตัวแทน — เฉพาะเมื่อเคยเลื่อนจริง (มีกำหนดเสร็จเดิม)
                     // ไม่เคยเลื่อน = null (แสดง "-") ไม่งั้น senddate ที่ไม่ได้เลื่อนจะดูเหมือนวันที่ขอเลื่อน (08/11/2569 ตามที่ผู้ใช้สั่ง)
                     'due_postpone'  => $due_original ? $rep->senddate : null,
-                    'weight_from'   => $h->netqty,       // จาก: netqty ของ header
-                    'weight_to'     => $weight_to,       // เป็น: ผลรวม weight_packing ของ item รหัสเดียวกัน
-                    'reason'        => $h->end_close_remark, // สาเหตุ: หมายเหตุตอนปิดจบงาน
+                    // ช่องน้ำหนัก จาก/เป็น แสดงเฉพาะ order ที่ปิดจบงานในช่วง (เงื่อนไข ก)
+                    // แถวที่เข้ามาเพราะเปลี่ยน senddate อย่างเดียว (เงื่อนไข ข) = ช่องว่าง (16/12/2569 ตามที่ผู้ใช้สั่ง)
+                    'show_weight'   => $closedInRange,
+                    // มาจากเงื่อนไข (ก) ปิดจบงานในช่วง → ช่องสาเหตุมีป้าย "ตัดจบ" (16/12/2569 ตามที่ผู้ใช้สั่ง)
+                    'closed_in_range' => $closedInRange,
+                    'weight_from'   => $closedInRange ? $h->netqty : null, // จาก: netqty ของ header
+                    'weight_to'     => $closedInRange ? $weight_to : null, // เป็น: ผลรวม weight_packing ของ item รหัสเดียวกัน
+                    // สาเหตุ (16/12/2569 ตามที่ผู้ใช้สั่ง): หมายเหตุการเปลี่ยน senddate ครั้งล่าสุดของแถวตัวแทน
+                    // + หมายเหตุตอนปิดจบงาน (end_close_remark) ต่อท้ายถ้ามี — คั่นด้วย " / "
+                    // end_close_remark ใช้เฉพาะแถวที่มาจาก (ก) ปิดจบงานในช่วง — หัวแผนที่ยกเลิกปิดจบงานยังมีหมายเหตุค้างอยู่ได้ (16/12/2569 ตามที่ผู้ใช้สั่ง)
+                    'reason'        => collect([$senddateRemarks[$rep->id] ?? null, $closedInRange ? $h->end_close_remark : null])
+                                        ->map(fn ($v) => trim((string) $v))
+                                        ->filter()
+                                        ->unique()
+                                        ->implode(' / '),
                 ]);
             }
         }
