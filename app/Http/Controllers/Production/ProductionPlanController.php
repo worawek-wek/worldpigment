@@ -832,6 +832,13 @@ class ProductionPlanController extends Controller
             'weight_packing.*'   => 'nullable|string|max:255',
             'pack_remark'        => 'nullable|array',
             'pack_remark.*'      => 'nullable|string|max:1000',
+            // ชุดการบรรจุ: เกรด / นน.เข้าคลัง / นน.ต่อหน่วย (16/12/2569)
+            'pack_grade'              => 'nullable|array',
+            'pack_grade.*'            => ['nullable', 'string', \Illuminate\Validation\Rule::in((array) config('planning.packing_grades', []))],
+            'pack_weight_warehouse'   => 'nullable|array',
+            'pack_weight_warehouse.*' => 'nullable|string|max:255',
+            'pack_weight_unit'        => 'nullable|array',
+            'pack_weight_unit.*'      => 'nullable|string|max:255',
             // การเข้าคลัง (ตารางลูก tb_planning_warehouse, 29/10/2569) — array คู่ขนาน
             'warehouse_id'         => 'nullable|array',
             'warehouse_id.*'       => 'nullable|integer',
@@ -1300,7 +1307,8 @@ class ProductionPlanController extends Controller
             $loaded_ids,
             (array) $request->input('packing_datetime', []),
             (array) $request->input('weight_packing', []),
-            (array) $request->input('pack_remark', [])
+            (array) $request->input('pack_remark', []),
+            PlanningPacking::extraFromRequest($request)
         );
 
         if ($has_unseen && $weight_touched) {

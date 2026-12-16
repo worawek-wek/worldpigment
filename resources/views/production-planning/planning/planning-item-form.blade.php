@@ -559,45 +559,29 @@
                 @endunless
             </div>
             <div class="col-12">
-                {{-- หัวคอลัมน์ (แสดงครั้งเดียว) --}}
-                <div class="row g-2 fw-semibold small text-muted mb-1 d-none d-md-flex">
-                    <div class="col-md-4">วันเวลาที่บรรจุเสร็จ (Packing Datetime)</div>
-                    <div class="col-md-3">น้ำหนักบรรจุได้ (Weight Packing)</div>
-                    <div class="col-md-4">หมายเหตุการบรรจุ (Pack Remark)</div>
-                    <div class="col-md-1"></div>
-                </div>
+                {{-- 16/12/2569: 1 ชุด = กรอบเดียว 2 บรรทัด (partial packing-set) มี label ในตัว — ไม่มีหัวคอลัมน์แยกแล้ว --}}
                 <div id="packing_rows" data-locked="{{ $packing_locked ? '1' : '0' }}">
                     @if($packing_locked)
                         {{-- ล็อก: แสดงอ่านอย่างเดียว (ไม่มี name → ไม่ถูกส่ง, ไม่มีปุ่มลบ) --}}
                         @forelse($packing_rows as $row)
-                            <div class="row g-2 align-items-center mb-2 packing-row">
-                                <div class="col-md-4"><input type="text" class="form-control form-control-sm" value="{{ $row->packing_datetime ? \Carbon\Carbon::parse($row->packing_datetime)->format('d/m/Y H:i') : '' }}" disabled></div>
-                                <div class="col-md-3"><input type="text" class="form-control form-control-sm text-end" value="{{ $row->weight_packing !== null ? number_format((float) $row->weight_packing, 2) : '' }}" disabled></div>
-                                <div class="col-md-4"><input type="text" class="form-control form-control-sm" value="{{ $row->pack_remark ?? '' }}" disabled></div>
-                                <div class="col-md-1"></div>
-                            </div>
+                            @include('production-planning.planning.partials.packing-set', ['row' => $row, 'locked' => true])
                         @empty
                             <div class="text-muted small py-1">— ไม่มีข้อมูลการบรรจุ —</div>
                         @endforelse
                     @else
                         @forelse($packing_rows as $row)
-                            <div class="row g-2 align-items-center mb-2 packing-row">
-                                {{-- flatpickr แบบมีเวลา: ช่องที่เห็นแสดง d/m/Y H:i แต่ค่าจริงส่ง Y-m-d H:i --}}
-                                <div class="col-md-4"><input type="hidden" name="packing_id[]" value="{{ $row->id }}"><input type="text" name="packing_datetime[]" class="form-control form-control-sm flatpickr-datetime" autocomplete="off" placeholder="วว/ดด/ปปปป ชช:นน" value="{{ $row->packing_datetime ? \Carbon\Carbon::parse($row->packing_datetime)->format('Y-m-d H:i') : '' }}"></div>
-                                <div class="col-md-3"><input type="text" name="weight_packing[]" inputmode="decimal" class="form-control form-control-sm js-number-format" placeholder="0.00" value="{{ $row->weight_packing !== null ? number_format((float) $row->weight_packing, 2) : '' }}"></div>
-                                <div class="col-md-4"><input type="text" name="pack_remark[]" class="form-control form-control-sm" placeholder="หมายเหตุการบรรจุ" value="{{ $row->pack_remark ?? '' }}"></div>
-                                <div class="col-md-1"><button type="button" class="btn btn-sm btn-outline-danger btn_remove_packing" title="ลบ"><i class="ti ti-trash"></i></button></div>
-                            </div>
+                            @include('production-planning.planning.partials.packing-set', ['row' => $row])
                         @empty
-                            <div class="row g-2 align-items-center mb-2 packing-row">
-                                <div class="col-md-4"><input type="hidden" name="packing_id[]" value=""><input type="text" name="packing_datetime[]" class="form-control form-control-sm flatpickr-datetime" autocomplete="off" placeholder="วว/ดด/ปปปป ชช:นน"></div>
-                                <div class="col-md-3"><input type="text" name="weight_packing[]" inputmode="decimal" class="form-control form-control-sm js-number-format" placeholder="0.00"></div>
-                                <div class="col-md-4"><input type="text" name="pack_remark[]" class="form-control form-control-sm" placeholder="หมายเหตุการบรรจุ"></div>
-                                <div class="col-md-1"><button type="button" class="btn btn-sm btn-outline-danger btn_remove_packing" title="ลบ"><i class="ti ti-trash"></i></button></div>
-                            </div>
+                            @include('production-planning.planning.partials.packing-set', ['row' => null])
                         @endforelse
                     @endif
                 </div>
+                {{-- แม่แบบชุดใหม่สำหรับปุ่ม "เพิ่ม" --}}
+                @unless($packing_locked)
+                    <template id="packing_set_tpl">
+                        @include('production-planning.planning.partials.packing-set', ['row' => null])
+                    </template>
+                @endunless
             </div>
         </div>
 
@@ -1372,13 +1356,9 @@ window.wpBindHolidayWarn = function (el, label) {
             if (!this._flatpickr) flatpickr(this, window.wpFpDateTimeOptions);
         });
     }
+    // ชุดการบรรจุใหม่ = แม่แบบ #packing_set_tpl (partial packing-set — ผังเดียวกับชุดที่ render จาก server, 16/12/2569)
     function packingRowHtml() {
-        return '<div class="row g-2 align-items-center mb-2 packing-row">'
-            + '<div class="col-md-4"><input type="hidden" name="packing_id[]" value=""><input type="text" name="packing_datetime[]" class="form-control form-control-sm flatpickr-datetime" autocomplete="off" placeholder="วว/ดด/ปปปป ชช:นน"></div>'
-            + '<div class="col-md-3"><input type="text" name="weight_packing[]" inputmode="decimal" class="form-control form-control-sm js-number-format" placeholder="0.00"></div>'
-            + '<div class="col-md-4"><input type="text" name="pack_remark[]" class="form-control form-control-sm" placeholder="หมายเหตุการบรรจุ"></div>'
-            + '<div class="col-md-1"><button type="button" class="btn btn-sm btn-outline-danger btn_remove_packing" title="ลบ"><i class="ti ti-trash"></i></button></div>'
-            + '</div>';
+        return $('#packing_set_tpl').html();
     }
     $('#btn_add_packing').on('click', function () {
         var $row = $(packingRowHtml()).appendTo('#packing_rows');
@@ -1389,7 +1369,8 @@ window.wpBindHolidayWarn = function (el, label) {
     $('#packing_rows').on('click', '.btn_remove_packing', function () {
         var $rows = $('#packing_rows .packing-row');
         if ($rows.length <= 1) {
-            $(this).closest('.packing-row').find('input').each(function () {
+            // input + select (เกรด) — ล้างทั้งชุด
+            $(this).closest('.packing-row').find('input, select').each(function () {
                 if (this._flatpickr) this._flatpickr.clear();
                 else this.value = '';
             });

@@ -216,12 +216,17 @@
 
     // รวบรวมเฉพาะแถวใหม่เป็น array คู่ขนาน (ตัดคอมมาจากน้ำหนัก) — แถวเดิมอ่านอย่างเดียว ไม่ส่งไป server
     function collectPacking() {
-        var data = { packing_datetime: [], weight_packing: [], pack_remark: [] };
+        // + เกรด / นน.เข้าคลัง / นน.ต่อหน่วย (16/12/2569)
+        var data = { packing_datetime: [], weight_packing: [], pack_remark: [],
+                     pack_grade: [], pack_weight_warehouse: [], pack_weight_unit: [] };
         $('#worker_packing_rows .worker-packing-row.wpk-new').each(function () {
             var $r = $(this);
             data.packing_datetime.push($r.find('.wpk-datetime').val() || '');
             data.weight_packing.push(String($r.find('.wpk-weight').val() || '').replace(/,/g, ''));
             data.pack_remark.push($r.find('.wpk-remark').val() || '');
+            data.pack_grade.push($r.find('.wpk-grade').val() || '');
+            data.pack_weight_warehouse.push(String($r.find('.wpk-weight-wh').val() || '').replace(/,/g, ''));
+            data.pack_weight_unit.push(String($r.find('.wpk-weight-unit').val() || '').replace(/,/g, ''));
         });
         return data;
     }

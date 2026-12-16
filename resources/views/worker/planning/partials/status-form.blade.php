@@ -43,7 +43,7 @@
         /* flatpickr static:true ห่อ input ด้วย .flatpickr-wrapper (inline-block) → ให้เต็มช่อง ไม่งั้นช่องหดซ้อนกัน */
         #worker_packing_card .flatpickr-wrapper { display: block; width: 100%; }
         #worker_packing_card .wpk-head { font-size: .8rem; color: #5d596c; font-weight: 600; }
-        #worker_packing_card .worker-packing-row { margin-left: 0; margin-right: 0; }
+        #worker_packing_card .worker-packing-row .row { margin-left: 0; margin-right: 0; }
         #worker_packing_card .worker-packing-row.wpk-new { background: #fff; }
         #worker_warehouse_card .flatpickr-wrapper { display: block; width: 100%; }
         #worker_warehouse_card .wpk-head { font-size: .8rem; color: #5d596c; font-weight: 600; }
@@ -57,13 +57,7 @@
                 <i class="ti ti-plus me-1"></i>เพิ่ม
             </button>
         </div>
-        {{-- หัวคอลัมน์ (จอกว้าง) — ความกว้างตรงกับ packing-row --}}
-        <div class="row gx-2 d-none d-md-flex border-bottom pb-1 wpk-head" style="margin-left:0;margin-right:0;">
-            <div class="col-md-4">วันเวลาที่บรรจุเสร็จ</div>
-            <div class="col-md-3">น้ำหนักบรรจุได้</div>
-            <div class="col-md-4">หมายเหตุ</div>
-            <div class="col-md-1 text-center">ลบ</div>
-        </div>
+        {{-- 16/12/2569: ชุดการบรรจุเป็นกรอบ 2 บรรทัด มี label ในตัว (partial packing-row) — ไม่มีหัวคอลัมน์แยก --}}
         <div id="worker_packing_rows">
             @foreach($packing_rows as $row)
                 @include('worker.planning.partials.packing-row', ['row' => $row])
