@@ -18,7 +18,8 @@
                 <th>Planning Code</th>
                 <th>Item No.</th>
                 <th class="text-center">Lot</th>
-                <th class="text-center">น้ำหนัก TP</th>
+                <th class="text-center">นน.TP</th>
+                <th class="text-center">นน.ผลิตได้</th>
                 <th class="text-center">Machine No.</th>
                 <th class="text-center">Inplan</th>
                 <th class="text-center">Custwant</th>
@@ -39,6 +40,7 @@
                     <td>{{ $subItem->itemno ?? '-' }}</td>
                     <td class="text-center">{{ $subItem->lot ?? '-' }}</td>
                     <td class="text-center">{{ $subItem->weight ? number_format($subItem->weight, 2) : '-' }}</td>
+                    <td class="text-center">{{ (float) $subItem->weight_produced > 0 ? number_format((float) $subItem->weight_produced, 2) : '-' }}</td>
                     <td class="text-center">{{ $subItem->machine_no ?? '-' }}</td>
                     <td class="text-center">{{ $subItem->inplan ? \Carbon\Carbon::parse($subItem->inplan)->format('d/m/Y') : '-' }}</td>
                     <td class="text-center">{{ $subItem->custwant ? \Carbon\Carbon::parse($subItem->custwant)->format('d/m/Y') : '-' }}</td>
@@ -62,7 +64,7 @@
                 @if(($subItem->subHeadersRecursive ?? collect())->count())
                 <tr>
                     <td></td>
-                    <td colspan="9" class="bg-light">
+                    <td colspan="10" class="bg-light">
                         @include('production-planning.order-plan.partials.related-plans', ['planning' => $subItem])
                     </td>
                 </tr>
@@ -76,7 +78,7 @@
                         </span>
                     </td>
                     <td>{{ $sub->planning_code ?? '-' }}</td>
-                    <td colspan="7" class="text-muted">ยังไม่มีรายการ</td>
+                    <td colspan="8" class="text-muted">ยังไม่มีรายการ</td>
                 </tr>
                 @endforelse
             @endforeach

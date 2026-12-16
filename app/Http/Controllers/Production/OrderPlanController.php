@@ -61,6 +61,26 @@ class OrderPlanController extends Controller
                 return $text.'<br>'.$end_order_badge;
             })
             ->editColumn('custwant', fn ($row) => $row->custwant ? \Carbon\Carbon::parse($row->custwant)->format('d/m/Y') : '-')
+            // น้ำหนัก PO (tb_planning_header.netqty) + น้ำหนักที่ผลิตได้รวม (16/12/2569 ตามที่ผู้ใช้สั่ง)
+            // ผลิตได้รวม = SUM(weight_produced) ของรายการตรงของ Order (ไม่นับแผน semi/pigment) — เกณฑ์เดียวกับ
+            // ProductionPlanController::weightProducedCheck() ที่ใช้ปิดออเดอร์อัตโนมัติ
+            ->addColumn('netqty_display', fn ($row) => is_numeric($row->netqty) && (float) $row->netqty > 0
+                ? number_format((float) $row->netqty, 2) : '-')
+            ->addColumn('weight_produced_display', function ($row) {
+                $produced = (float) ($row->weight_produced_total ?? 0);
+                $net      = is_numeric($row->netqty) ? (float) $row->netqty : 0;
+                if ($produced <= 0) {
+                    return $net > 0 ? '<span class="text-danger">0.00</span>' : '-';
+                }
+                $text = number_format($produced, 2);
+                if ($net <= 0) {
+                    return $text; // ไม่มีน้ำหนัก PO ให้เทียบ
+                }
+                // ถึงน้ำหนัก PO แล้ว (เท่ากันพอดีก็นับ) = เขียว · ยังไม่ถึง = แดง
+                $class = $produced >= $net ? 'text-success' : 'text-danger';
+
+                return '<span class="'.$class.' fw-semibold">'.$text.'</span>';
+            })
             ->addColumn('btnedit', function ($row) {
                 return '<button class="btn btn-sm btn-icon btn-label-primary btn_view" data-planning_header_id="'.$row->id.'" title="ดูรายละเอียด">
                     <i class="ti ti-eye ti-sm"></i>
@@ -70,12 +90,14 @@ class OrderPlanController extends Controller
             ->orderColumn('inplan', $this->maxInplanSql() . ' $1')
             ->orderColumn('custname', $this->custnameSql() . ' $1')
             ->orderColumn('item_count', $this->itemCountSql() . ' $1')
+            ->orderColumn('netqty_display', 'tb_planning_header.netqty $1')
+            ->orderColumn('weight_produced_display', $this->weightProducedSql() . ' $1')
             // Item No / สถานะ (07/11/2569) — แถวที่ไม่มีค่าไปท้ายสุดเสมอ (ทั้ง asc/desc)
             ->orderColumn('itemno_list', '(' . $this->itemnoSortSql() . ' IS NULL), ' . $this->itemnoSortSql() . ' $1')
             ->orderColumn('status_list', '(' . $this->statusSortSql() . ' IS NULL), ' . $this->statusSortSql() . ' $1')
             // รายการ (ยังไม่จบงาน) ในต้นไม้ของ Order — ใช้ประกอบแถบเตือนขาด Semi/วัตถุดิบ ใน attachShortages()
             ->addColumn('shortage', fn ($row) => $this->openItems($row->plannings))
-            ->rawColumns(['status_list', 'btnedit', 'shortage'])
+            ->rawColumns(['status_list', 'btnedit', 'shortage', 'weight_produced_display'])
             ->make(true);
 
         return $this->attachShortages($response);
@@ -188,6 +210,12 @@ class OrderPlanController extends Controller
             . ' WHERE m.Orderno = ' . \App\Support\LegacyCharset::sql('tb_planning_header.orderno') . ' LIMIT 1)';
     }
 
+    /** น้ำหนักที่ผลิตได้รวม = SUM(weight_produced) ของรายการตรงของ Order (ไม่นับแผน semi/pigment) */
+    private function weightProducedSql(): string
+    {
+        return '(SELECT COALESCE(SUM(p.weight_produced), 0) FROM tb_planning p WHERE p.planning_header_id = tb_planning_header.id)';
+    }
+
     private function itemCountSql(): string
     {
         return '(SELECT COUNT(*) FROM tb_planning p WHERE p.planning_header_id = tb_planning_header.id)';
@@ -280,6 +308,7 @@ SQL;
                 'tb_planning_header.*',
                 // ชื่อลูกค้า ดึงจากตาราง Order (morder) ตาม orderno
                 DB::raw($this->custnameSql() . ' AS custname'),
+                DB::raw($this->weightProducedSql() . ' AS weight_produced_total'),
             ])
             ->withCount('plannings')
             ->withMax('plannings', 'inplan')

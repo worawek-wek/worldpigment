@@ -53,6 +53,17 @@
                         <div class="text-muted small">น้ำหนัก PO</div>
                         <div class="fw-semibold">{{ is_numeric($planning_header->netqty) ? number_format((float) $planning_header->netqty, 3) : '-' }}</div>
                     </div>
+                    {{-- น้ำหนักที่ผลิตได้รวม (16/12/2569) = SUM(weight_produced) ของรายการตรงของ Order (ไม่นับแผน semi/pigment)
+                         เขียว = ถึงน้ำหนัก PO แล้ว · แดง = ยังไม่ถึง --}}
+                    @php
+                        $wpTotal = (float) $planning_header->plannings->sum(fn ($p) => (float) $p->weight_produced);
+                        $wpNet   = is_numeric($planning_header->netqty) ? (float) $planning_header->netqty : 0;
+                        $wpClass = $wpNet > 0 ? ($wpTotal >= $wpNet ? 'text-success' : 'text-danger') : '';
+                    @endphp
+                    <div class="col-md-3 mb-2">
+                        <div class="text-muted small">น้ำหนักที่ผลิตได้รวม</div>
+                        <div class="fw-semibold {{ $wpClass }}">{{ number_format($wpTotal, 3) }}</div>
+                    </div>
                     <div class="col-md-3 mb-2">
                         <div class="text-muted small">วันที่ (Mdate)</div>
                         <div class="fw-semibold">{{ $planning_header->mdate ? \Carbon\Carbon::parse($planning_header->mdate)->format('d/m/Y') : '-' }}</div>
@@ -99,7 +110,8 @@
                         <th class="text-left col-2">Item No.</th>
                         {{-- <th class="text-center">Quantity</th> --}}
                         <th class="text-center col-1">Lot</th>
-                        <th class="text-center col-1">น้ำหนัก TP</th>
+                        <th class="text-center col-1">นน.TP</th>
+                        <th class="text-center col-1">นน.ผลิตได้</th>
                         <th class="text-center col-2"">Machine No.</th>
                         <th class="text-center col-1">Inplan</th>
                         <th class="text-center col-2">Custwant</th>
@@ -115,6 +127,7 @@
                         {{-- <td class="text-center">{{ $item->quantity ?? '-' }}</td> --}}
                         <td class="text-center">{{ $item->lot ?? '-' }}</td>
                         <td class="text-center">{{ $item->weight ? number_format($item->weight, 2) : '-' }}</td>
+                        <td class="text-center">{{ (float) $item->weight_produced > 0 ? number_format((float) $item->weight_produced, 2) : '-' }}</td>
                         <td class="text-center">{{ $item->machine_no ?? '-' }}</td>
                         <td class="text-center">{{ $item->inplan ? \Carbon\Carbon::parse($item->inplan)->format('d/m/Y') : '-' }}</td>
                         <td class="text-center">{{ $item->custwant ? \Carbon\Carbon::parse($item->custwant)->format('d/m/Y') : '-' }}</td>
@@ -139,14 +152,14 @@
                     @if($item->subHeadersRecursive->count())
                     <tr>
                         <td></td>
-                        <td colspan="8" class="bg-light">
+                        <td colspan="9" class="bg-light">
                             @include('production-planning.order-plan.partials.related-plans', ['planning' => $item])
                         </td>
                     </tr>
                     @endif
                     @empty
                     <tr>
-                        <td colspan="9" class="text-center text-muted py-4">
+                        <td colspan="10" class="text-center text-muted py-4">
                             <i class="ti ti-inbox ti-lg d-block mb-1 opacity-50"></i>
                             ยังไม่มีรายการ Planning
                         </td>

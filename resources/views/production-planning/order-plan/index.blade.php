@@ -14,6 +14,14 @@
             background-color: #f8d7da !important;
             color: #842029 !important;
         }
+        /* คอลัมน์ตัวเลข/รหัส ไม่ตัดบรรทัด (16/12/2569 — ปิด responsive แล้ว ตารางเลื่อนซ้าย-ขวาแทน) */
+        #dataTable th,
+        #dataTable td.op-nowrap {
+            white-space: nowrap;
+        }
+        #dataTable td.op-custname {
+            min-width: 180px;
+        }
         /* Modal "แผนการผลิต Order" กว้างเกือบเต็มจอ (10/12/2569 ตามที่ผู้ใช้สั่ง — เดิม modal-xl 1140px) */
         #orderPlanModal .modal-dialog {
             max-width: 95vw;
@@ -140,6 +148,8 @@
                                         <th class="col-2">ชื่อลูกค้า</th>
                                         <th class="col-2">Item No</th>
                                         <th class="col-2">สถานะ</th>
+                                        <th>นน.PO</th>
+                                        <th>นน.ผลิตได้</th>
                                         <th class="col-1">รายการ</th>
                                     </tr>
                                 </thead>
@@ -184,7 +194,9 @@
             searching: false,
             ordering: true,
             lengthChange: false,
-            responsive: true,
+            // ปิดการพับคอลัมน์ (16/12/2569 ตามที่ผู้ใช้สั่ง) — เดิมจอแคบแล้วคอลัมน์ท้าย (น้ำหนัก PO / ผลิตได้) ถูกพับลงเป็นบรรทัดย่อย
+            // ตอนนี้ทุกคอลัมน์อยู่ในตาราง กว้างเกินจอ = เลื่อนซ้าย-ขวาใน .table-responsive
+            responsive: false,
             ajax: {
                 url: "{{ route('production.orderplan.datatable') }}",
                 data: function(d) {
@@ -207,21 +219,24 @@
                 // ปุ่มจัดการอยู่ซ้ายสุด (03/12/2569 ตามที่ผู้ใช้สั่ง) — <th> ต้องเรียงตรงกัน
                 { 'className': "text-center", data: 'btnedit', name: 'btnedit', orderable: false, searchable: false },
                 // คอลัมน์ลำดับ (#, DT_RowIndex) เอาออกแล้ว (03/12/2569 ตามที่ผู้ใช้สั่ง)
-                { 'className': "text-center", data: 'orderno', name: 'orderno' },
+                { 'className': "text-center op-nowrap", data: 'orderno', name: 'orderno' },
                 { 'className': "text-center", data: 'company', name: 'company' },
                 { 'className': "text-center col-inplan", data: 'inplan', name: 'inplan', searchable: false },
                 { 'className': "text-center col-custwant", data: 'custwant', name: 'custwant' },
                 { 'className': "text-left", data: 'custno', name: 'custno' },
-                { 'className': "text-left", data: 'custname', name: 'custname', searchable: false },
+                { 'className': "text-left op-custname", data: 'custname', name: 'custname', searchable: false },
                 { 'className': "text-left", data: 'itemno_list', name: 'itemno_list', searchable: false },
                 { 'className': "text-left", data: 'status_list', name: 'status_list', searchable: false },
+                // นน.PO / นน.ผลิตได้ (16/12/2569) — ผลิตได้: เขียว = ถึง PO แล้ว · แดง = ยังไม่ถึง · "รายการ" อยู่ขวาสุด
+                { 'className': "text-end op-nowrap", data: 'netqty_display', name: 'netqty_display', searchable: false },
+                { 'className': "text-end op-nowrap", data: 'weight_produced_display', name: 'weight_produced_display', searchable: false },
                 { 'className': "text-center", data: 'item_count', name: 'item_count', searchable: false },
             ],
             order: [
                 [3, 'desc']  // Inplan (Manage ซ้ายสุด + ไม่มีคอลัมน์ #) ค่าเริ่มต้น: เรียงตาม Inplan ล่าสุด → เก่าสุด
             ],
             // แถบเตือนขาด Semi / วัตถุดิบ ใต้แถว — แทรก <tr> เองหลังวาดเสร็จ (ไม่ใช้ row().child() เพราะ
-            // ตารางเปิด responsive ซึ่งใช้ child row แสดงคอลัมน์ที่ถูกซ่อน) · DataTables ล้าง tbody ทุกครั้งที่วาดใหม่
+            // เดิมตารางเปิด responsive ซึ่งใช้ child row — ปิดแล้ว 16/12/2569) · DataTables ล้าง tbody ทุกครั้งที่วาดใหม่
             drawCallback: function () {
                 var api = this.api();
                 var colspan = api.columns(':visible').count();
