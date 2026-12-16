@@ -43,7 +43,7 @@
                     // มี Testno = ใบส่ง ต.ย. (SD), ไม่มี = ใบนำส่งเทียบสี (CM)
                     $isSD = !empty(trim((string)$row->Testno));
 
-                    if ($row->cancel == 1) {
+                    if ((int) $row->cancel !== 0) {   // ยกเลิก = ค่าไม่ใช่ 0 รวม -1 จากระบบเดิม (16/12/2569)
                         $statusClass = 'bg-label-danger';
                         $statusIcon  = 'ti-x';
                         $statusText  = 'ยกเลิก';

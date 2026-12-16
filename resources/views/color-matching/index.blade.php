@@ -914,6 +914,7 @@
             $('#form_color_matching [name="_mode"]').val('create');
             $('#form_color_matching [name="_pk"]').val('');
             syncCustResinKg();
+            syncCmCancelReq();
             cmSendNoMark('');
             // โหมดสร้างใหม่ → ยังไม่มี record ให้ลบ
             $('#btn_delete_cm').addClass('d-none').removeData('id').removeData('label');
@@ -1319,6 +1320,7 @@
                     fillForm('#form_color_matching', {
                         SendNo: '', DsendT: todayYmd(),
                         startdate: null, SampleDate: null, ReadyDate: null, TNDate: null, RminWating: '',
+                        cancel: 0, CancalRes: '',   // ใบใหม่ไม่ยกเลิก (16/12/2569)
                     });
                     $('#form_color_matching [name="_mode"]').val('create');
                     $('#form_color_matching [name="_pk"]').val('');
@@ -1609,7 +1611,7 @@
                 }
 
                 if ($input.is(':checkbox')) {
-                    $input.prop('checked', val == 1);
+                    $input.prop('checked', val != null && val !== '' && val != 0);   // -1 จากระบบเดิม = ติ๊ก (16/12/2569)
                     return;
                 }
 
@@ -1660,12 +1662,26 @@
 
                 $input.val(val ?? '');
             });
+            if (typeof syncCmCancelReq === 'function') syncCmCancelReq();   // * สาเหตุยกเลิก (16/12/2569)
         }
 
         // Submit ใบนำส่งเทียบสี (CM)
+        // ยกเลิกใบนำส่งเทียบสี: ติ๊กแล้วโชว์ * ที่สาเหตุ (16/12/2569)
+        function syncCmCancelReq() {
+            $('#form_color_matching .cm-cancel-req').toggleClass('d-none', !$('#cm_cancel').is(':checked'));
+        }
+        $(document).on('change', '#cm_cancel', syncCmCancelReq);
+
         $('#form_color_matching').on('submit', function(event) {
             event.preventDefault();
             if (!this.checkValidity()) { this.reportValidity(); return; }
+
+            // ติ๊กยกเลิกแล้วต้องกรอกสาเหตุ (server ตรวจซ้ำ)
+            if ($('#cm_cancel').is(':checked') && !$.trim($(this).find('[name="CancalRes"]').val())) {
+                Swal.fire({ icon: 'warning', title: 'กรุณากรอกสาเหตุที่ยกเลิก' })
+                    .then(() => $(this).find('[name="CancalRes"]').trigger('focus'));
+                return;
+            }
 
             const mode = $(this).find('[name="_mode"]').val();
             const pk   = $(this).find('[name="_pk"]').val();

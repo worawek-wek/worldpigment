@@ -162,7 +162,7 @@ class ColorMatchingController extends Controller
         if ($sortCol === 'status') {
             // จัดอันดับสถานะให้ตรงลำดับ logic ใน table.blade (1=กำลังเทียบสี → 4=ยกเลิก)
             $statusRank = "CASE
-                WHEN cancel = 1 THEN 4
+                WHEN (cancel IS NOT NULL AND cancel <> 0) THEN 4
                 WHEN (RminWating IS NOT NULL AND TRIM(RminWating) <> '') THEN 2
                 WHEN (Testno IS NULL OR TRIM(Testno) = '') THEN 1
                 ELSE 3 END";
@@ -370,6 +370,12 @@ class ColorMatchingController extends Controller
 
             $payload = $this->extractPayload($request);
 
+            // ใบนำส่งเทียบสี (ไม่มี Testno) ติ๊กยกเลิก ต้องกรอกสาเหตุ (16/12/2569)
+            if (empty($payload['Testno']) && ($msg = $this->cmCancelReasonError($request))) {
+                DB::rollBack();
+                return response()->json(['error' => $msg, 'cancel_reason_required' => true], 422);
+            }
+
             // SendNo จำเป็น แต่ "ซ้ำได้" (1 CM → หลาย SD ใช้ SendNo เดียวกัน); PK จริงคือ id
             if (empty($payload['SendNo'])) {
                 return response()->json(['error' => 'SendNo required'], 422);
@@ -551,6 +557,12 @@ class ColorMatchingController extends Controller
 
             $payload = $this->extractPayload($request);
 
+            // ใบนำส่งเทียบสี (ไม่มี Testno) ติ๊กยกเลิก ต้องกรอกสาเหตุ (16/12/2569)
+            if (trim((string) $row->Testno) === '' && ($msg = $this->cmCancelReasonError($request))) {
+                DB::rollBack();
+                return response()->json(['error' => $msg, 'cancel_reason_required' => true], 422);
+            }
+
             // Lot No. ซ้ำได้แล้ว (09/11/2569 ตามที่ผู้ใช้สั่ง) — ปิดการตรวจซ้ำที่เพิ่ม 29/10/2569
             // $newLot = trim((string) ($payload['lotno'] ?? ''));
             // if ($newLot !== '' && $newLot !== trim((string) $row->lotno)) {
@@ -679,6 +691,20 @@ class ColorMatchingController extends Controller
     }
 
     /**
+     * ใบนำส่งเทียบสี: ติ๊กยกเลิกแล้วไม่กรอกสาเหตุ (CancalRes) → ข้อความ error (16/12/2569)
+     * ใช้เฉพาะ CM — ใบส่ง ต.ย. ยังยกเลิกได้โดยไม่บังคับสาเหตุตามเดิม
+     */
+    private function cmCancelReasonError(Request $request): ?string
+    {
+        if (!$request->has('cancel') || !$request->cancel) {
+            return null;
+        }
+        return trim((string) $request->CancalRes) === ''
+            ? 'กรุณากรอกสาเหตุที่ยกเลิกใบนำส่งเทียบสี'
+            : null;
+    }
+
+    /**
      * ดึงเฉพาะ field ที่มีอยู่จริงใน testmain + แปลง type พิเศษ
      */
     private function extractPayload(Request $request): array
@@ -687,8 +713,14 @@ class ColorMatchingController extends Controller
             ->reject(fn ($v) => $v === null || $v === '')
             ->toArray();
 
-        // checkbox cancel → 0/1
-        $payload['cancel'] = $request->has('cancel') && $request->cancel ? 1 : 0;
+        // checkbox cancel → 0/1 — เฉพาะฟอร์มที่มีช่องนี้ (ใบส่ง ต.ย. ส่ง hidden cancel=0 มาเสมอ) (16/12/2569)
+        // ฟอร์มใบนำส่งเทียบสี (modal-cm) ไม่มีช่องนี้ → ไม่ส่ง key → ไม่แตะค่าเดิม
+        // (เดิมเขียน 0 ทุกครั้ง ใบนำส่งที่ระบบเดิมยกเลิกไว้ (cancel = -1) จึงหลุดสถานะยกเลิกเมื่อกดบันทึก)
+        if ($request->has('cancel')) {
+            $payload['cancel'] = $request->cancel ? 1 : 0;
+        } else {
+            unset($payload['cancel']);
+        }
 
         // ChemSafety = select multiple (ส่งมาเป็น array) → เก็บรวมในคอลัมน์เดียวคั่นด้วย ", " (29/08/2569)
         // เซ็ตหลัง reject ค่าว่าง เพราะช่องนี้ต้อง "ล้างค่า" ได้ด้วย (ฟอร์มส่ง key มาเสมอผ่าน hidden)

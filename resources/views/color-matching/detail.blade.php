@@ -51,7 +51,7 @@
             ['รายละเอียดผลิตภัณฑ์', 'ti-flask', $sdProductItems($row)],
             ['ข้อมูลการขาย / การยกเลิก', 'ti-alert-circle', [
                 // Saleman Code เอาออก (28/10/2569 ตามที่ผู้ใช้สั่ง)
-                'สถานะ'           => $row->cancel == 1
+                'สถานะ'           => (int) $row->cancel !== 0
                     ? '<span class="badge bg-label-danger">ยกเลิก</span>'
                     : '<span class="badge bg-label-success">ปกติ</span>',
                 'สาเหตุที่ยกเลิก' => $v($row->CancalRes),
@@ -254,7 +254,7 @@
                                             <td>{!! $v($sd->ResinMatch) !!}</td>
                                             <td class="text-end">{{ $v($sd->PHR) }}</td>
                                             <td>
-                                                @if ($sd->cancel == 1)
+                                                @if ((int) $sd->cancel !== 0)
                                                     <span class="badge bg-label-danger">ยกเลิก</span>
                                                 @else
                                                     <span class="badge bg-label-success">ปกติ</span>

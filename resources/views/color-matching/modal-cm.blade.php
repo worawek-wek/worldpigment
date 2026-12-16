@@ -325,6 +325,22 @@
                                         </label>
                                         <input type="text" name="Mems" class="form-control">
                                     </div>
+                                    {{-- ยกเลิกใบนำส่งเทียบสี (16/12/2569 ตามที่ผู้ใช้สั่ง) — ติ๊กแล้วต้องกรอกสาเหตุ
+                                         hidden cancel=0 ทำให้ไม่ติ๊ก = ส่ง 0 (server เขียน cancel เฉพาะเมื่อมี key) --}}
+                                    {{-- align-self-end + กล่องใช้ class form-control = สูงเท่าช่องสาเหตุ บรรทัดตรงกัน --}}
+                                    <div class="col-md-4 align-self-end">
+                                        <div class="form-control d-flex align-items-center gap-2 border-danger-subtle bg-danger-subtle">
+                                            <input type="hidden" name="cancel" value="0">
+                                            <input class="form-check-input m-0" type="checkbox" name="cancel" value="1" id="cm_cancel">
+                                            <label for="cm_cancel" class="form-check-label text-danger fw-semibold mb-0">
+                                                ยกเลิกใบนำส่งเทียบสี
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-8">
+                                        <label class="form-label small mb-1">สาเหตุที่ยกเลิก <span class="text-danger cm-cancel-req d-none">*</span></label>
+                                        <input type="text" name="CancalRes" class="form-control" maxlength="255">
+                                    </div>
                                 </div>
                             </div>
 

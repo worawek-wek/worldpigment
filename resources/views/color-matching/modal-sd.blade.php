@@ -262,6 +262,8 @@
                                 <div class="row gx-3 gy-2 align-items-end">
                                     <div class="col-md-4 px-4">
                                         <div class="form-check p-2 rounded border border-danger-subtle bg-danger-subtle">
+                                            {{-- hidden: ไม่ติ๊ก = ส่ง 0 ให้ server รู้ว่าฟอร์มนี้มีช่องยกเลิก (16/12/2569) --}}
+                                            <input type="hidden" name="cancel" value="0">
                                             <input class="form-check-input" type="checkbox" name="cancel" value="1" id="cancel">
                                             <label for="cancel" class="form-check-label text-danger fw-semibold ms-1">
                                                 cancel / วัตถุดิบแก้ไข Lot
