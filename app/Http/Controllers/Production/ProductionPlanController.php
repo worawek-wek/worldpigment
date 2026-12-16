@@ -189,6 +189,8 @@ class ProductionPlanController extends Controller
                 //   ห่อ query เป็น derived table (error 1060 Duplicate column) — โค้ดจึงทำงานได้ทั้งก่อน/หลัง drop คอลัมน์เดิม
                 DB::raw('(SELECT MAX(packing_datetime) FROM tb_planning_packing WHERE tb_planning_packing.planning_id = tb_planning.id) as pk_last'),
                 DB::raw('(SELECT COUNT(*) FROM tb_planning_packing WHERE tb_planning_packing.planning_id = tb_planning.id) as pk_count'),
+                // 16/12/2569: น้ำหนักบรรจุรวมทุกแถว (ใช้ใน PDF) — ไม่มีแถวบรรจุ = NULL
+                DB::raw('(SELECT SUM(weight_packing) FROM tb_planning_packing WHERE tb_planning_packing.planning_id = tb_planning.id) as pk_weight'),
             ])
             ->when(!empty($search), function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
@@ -289,9 +291,10 @@ class ProductionPlanController extends Controller
     // ประกอบข้อมูลสำหรับ export (Excel/PDF) — ดึงตาม dataQuery() (เงื่อนไขค้นหาชุดเดียวกับตาราง)
     // แล้วเติมค่าที่คำนวณฝั่ง PHP ให้ตรงกับที่ datatable() แสดง: company จริง (item→header) และ inner_status
     // ไม่ส่ง order[] มา จึงเรียงตาม default ของ dataQuery() (id ล่าสุด / packing เมื่อกรอง)
-    private function buildReportRows()
+    // 16/12/2569: public + รับ query ที่เติมเงื่อนไขแล้วได้ — หน้าแผนการผลิต Order ใช้ออก PDF ผังเดียวกัน (เฉพาะรายการของ Order)
+    public function buildReportRows($query = null)
     {
-        $rows = $this->dataQuery()->get();
+        $rows = ($query ?? $this->dataQuery())->get();
 
         foreach ($rows as $row) {
             // แผนกจริง: ของ item ก่อน ถ้าว่างจึง fallback ไปที่ header
@@ -308,14 +311,18 @@ class ProductionPlanController extends Controller
     }
 
     // ป้ายชื่อคอลัมน์สำหรับไฟล์ export (ใช้ร่วม Excel/PDF)
-    private function reportHeaders(): array
+    public function reportHeaders(): array
     {
         return [
             '#', 'Orderno', 'เลขที่ใบเบิก', 'Company', 'Inplan',
             'SendDate', // วันที่กำหนดทบทวนล่าสุด (tb_planning.senddate) — 12/11/2569 ตามที่ผู้ใช้สั่ง
             'Custwant',
             // 'Quantity' (tb_planning.quantity = น้ำหนัก PO) → น้ำหนัก TP (tb_planning.weight) — 09/11/2569 ตามที่ผู้ใช้สั่ง
-            'วันเวลาบรรจุเสร็จ', 'Itemno', 'น้ำหนัก TP', 'MachineNo',
+            'วันเวลาบรรจุเสร็จ',
+            'น้ำหนักบรรจุ', // ผลรวม tb_planning_packing.weight_packing (pk_weight) — 16/12/2569 ตามที่ผู้ใช้สั่ง
+            'Itemno',
+            'Lot', // tb_planning.lot — 16/12/2569 ตามที่ผู้ใช้สั่ง
+            'น้ำหนัก TP', 'MachineNo',
             'นน.ผลิตได้รวม', // tb_planning.weight_produced — ก่อนสถานะ ให้ตรงกับตารางเว็บ (15/12/2569 ตามที่ผู้ใช้สั่ง)
             'สถานะภายใน',
             'ส่งคืนเม็ด Resin', 'เลขที่ใบส่ง', // tb_planning.resin_return / delivery_no — 24/11/2569
@@ -324,18 +331,26 @@ class ProductionPlanController extends Controller
 
     public function excel(Request $request)
     {
-        $rows = $this->buildReportRows();
+        return $this->reportExcelResponse($this->buildReportRows(), 'รายงานวางแผนการผลิต', 'planning');
+    }
 
+    /**
+     * ออก Excel ผังรายงานวางแผนการผลิต (17 คอลัมน์) จากแถวที่ประกอบด้วย buildReportRows()
+     * ใช้ร่วมกับ OrderPlanController::excel() (16/12/2569) · $filePrefix = ชื่อไฟล์ก่อนวันเวลา
+     */
+    public function reportExcelResponse($rows, string $title, string $filePrefix)
+    {
         $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('วางแผนการผลิต');
 
         $headers = $this->reportHeaders();
-        $cols    = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O'];
-        $lastCol = 'O';
+        // 16/12/2569: + น้ำหนักบรรจุ (I) + Lot (K) — คอลัมน์หลังจากนั้นเลื่อน 2 ช่อง (ถึง Q)
+        $cols    = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q'];
+        $lastCol = 'Q';
 
         // หัวรายงาน
-        $sheet->setCellValue('A1', 'รายงานวางแผนการผลิต');
+        $sheet->setCellValue('A1', $title);
         $sheet->mergeCells("A1:{$lastCol}1");
         $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
         $sheet->getStyle('A1')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
@@ -383,16 +398,20 @@ class ProductionPlanController extends Controller
             $sheet->getStyle("G{$r}")->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('F8D7DA');
             $sheet->getStyle("G{$r}")->getFont()->getColor()->setRGB('842029');
             $sheet->setCellValue("H{$r}", $packing);
-            $sheet->setCellValueExplicit("I{$r}", $row->itemno ?: '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            // น้ำหนักบรรจุรวม (pk_weight) — 16/12/2569
+            $sheet->setCellValue("I{$r}", $row->pk_weight !== null ? number_format((float) $row->pk_weight, 2) : '-');
+            $sheet->setCellValueExplicit("J{$r}", $row->itemno ?: '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            // Lot (tb_planning.lot) — 16/12/2569
+            $sheet->setCellValueExplicit("K{$r}", ($row->lot ?? '') !== '' ? $row->lot : '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             // น้ำหนัก TP (tb_planning.weight) แทน quantity — 09/11/2569
-            $sheet->setCellValue("J{$r}", $row->weight !== null ? number_format($row->weight, 2) : '-');
-            $sheet->setCellValueExplicit("K{$r}", $row->machine_no ?: '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValue("L{$r}", $row->weight !== null ? number_format($row->weight, 2) : '-');
+            $sheet->setCellValueExplicit("M{$r}", $row->machine_no ?: '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             // นน.ผลิตได้รวม (tb_planning.weight_produced) — 15/12/2569 ตามที่ผู้ใช้สั่ง
-            $sheet->setCellValue("L{$r}", $row->weight_produced !== null && $row->weight_produced !== '' ? number_format((float) $row->weight_produced, 2) : '-');
-            $sheet->setCellValue("M{$r}", $status);
+            $sheet->setCellValue("N{$r}", $row->weight_produced !== null && $row->weight_produced !== '' ? number_format((float) $row->weight_produced, 2) : '-');
+            $sheet->setCellValue("O{$r}", $status);
             // ส่งคืนเม็ด Resin / เลขที่ใบส่ง (24/11/2569)
-            $sheet->setCellValueExplicit("N{$r}", ($row->resin_return ?? '') !== '' ? $row->resin_return : '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
-            $sheet->setCellValueExplicit("O{$r}", ($row->delivery_no ?? '') !== '' ? $row->delivery_no : '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("P{$r}", ($row->resin_return ?? '') !== '' ? $row->resin_return : '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("Q{$r}", ($row->delivery_no ?? '') !== '' ? $row->delivery_no : '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $r++;
         }
 
@@ -406,7 +425,7 @@ class ProductionPlanController extends Controller
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
-        $fileName = 'planning-'.now()->format('Ymd-His').'.xls';
+        $fileName = $filePrefix.'-'.now()->format('Ymd-His').'.xls';
 
         return response()->streamDownload(function () use ($spreadsheet) {
             (new \PhpOffice\PhpSpreadsheet\Writer\Xls($spreadsheet))->save('php://output');
@@ -417,11 +436,22 @@ class ProductionPlanController extends Controller
 
     public function pdf(Request $request)
     {
-        $rows = $this->buildReportRows();
+        return $this->reportPdfResponse($this->buildReportRows(), 'รายงานวางแผนการผลิต', 'planning.pdf');
+    }
+
+    /**
+     * ออก PDF ผังรายงานวางแผนการผลิต (17 คอลัมน์) จากแถวที่ประกอบด้วย buildReportRows()
+     * ใช้ร่วมกับ OrderPlanController::pdf() (16/12/2569)
+     */
+    public function reportPdfResponse($rows, string $title, string $fileName)
+    {
+        // 16/12/2569: 17 คอลัมน์ × หลายร้อยแถว mPDF ใช้หน่วยความจำเกิน 128M (ทดสอบ 363 แถว) — ขยายเฉพาะ request นี้
+        ini_set('memory_limit', '512M');
 
         $html = view('production-planning.planning.partials.report-pdf', [
             'rows'    => $rows,
             'headers' => $this->reportHeaders(),
+            'title'   => $title,
         ])->render();
 
         $mpdf = new \Mpdf\Mpdf([
@@ -439,7 +469,7 @@ class ProductionPlanController extends Controller
 
         return response($mpdf->Output('', \Mpdf\Output\Destination::STRING_RETURN), 200, [
             'Content-Type'        => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="planning.pdf"',
+            'Content-Disposition' => 'inline; filename="'.$fileName.'"',
         ]);
     }
 

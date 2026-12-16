@@ -42,6 +42,8 @@
         #dataTable tr.op-shortage-row .op-sh-line + .op-sh-line { margin-top: .15rem; }
         #dataTable tr.op-shortage-row .op-sh-item { font-weight: 600; color: #384551; }
         #dataTable tr.op-shortage-row .op-sh-tag { font-weight: 600; }
+        /* ฟอร์มออก PDF: flatpickr static:true ห่อ input ด้วย .flatpickr-wrapper (inline-block) — ให้เต็มช่อง (16/12/2569) */
+        #orderPlanPdfModal .flatpickr-wrapper { display: block; width: 100%; }
     </style>
     <div class="container-xxl flex-grow-1 container-p-y">
         <div class="row mb-4">
@@ -59,6 +61,11 @@
                                 รายการแผนการผลิตหลัก (Order) และรายละเอียดที่เกี่ยวข้อง
                             </p>
                         </div>
+                        {{-- 16/12/2569: ออกรายงาน PDF ผังเดียวกับหน้าวางแผน — มีฟอร์มค้นหาของตัวเอง (ตัวกรองตารางนี้ใช้ไม่ได้ เพราะคนละระดับ) --}}
+                        {{-- 16/12/2569: ชื่อปุ่ม "ออกรายงาน PDF" → "รายงานแผนการผลิต" · ในหน้าต่างออกได้ทั้ง Excel / PDF --}}
+                        <button type="button" class="btn btn-primary" onclick="openOrderPlanPdf()">
+                            <i class="ti ti-report me-1"></i>รายงานแผนการผลิต
+                        </button>
                     </div>
                 </div>
             </div>
@@ -167,6 +174,116 @@
     <div class="modal fade" id="orderPlanModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-xl">
             <div class="modal-content" id="result_detail"></div>
+        </div>
+    </div>
+
+    {{-- ฟอร์มค้นหาสำหรับออกรายงาน PDF (16/12/2569) — ช่องชุดเดียวกับหน้าวางแผนการผลิต ส่งไป production.orderplan.pdf --}}
+    <div class="modal fade" id="orderPlanPdfModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="ti ti-report me-1"></i>รายงานแผนการผลิต</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body py-3">
+                    <div class="alert alert-info py-2 mb-3 small">
+                        1 แถว = 1 รายการผลิต · เฉพาะรายการของ Order (ไม่รวมแผน Semi)
+                    </div>
+                    <div class="row gx-3 gy-2">
+                        <div class="col-md-8">
+                            <label class="form-label mb-1">ค้นหา</label>
+                            <input id="opp_search" type="text" class="form-control" autocomplete="off"
+                                placeholder="เลขที่ใบสั่งซื้อ, รหัสลูกค้า, Item No., เลขที่ใบเบิก, เครื่องจักร, พนักงาน">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label mb-1">สถานะปิดงาน</label>
+                            <select id="opp_end_job" class="form-select">
+                                <option value="all">ทั้งหมด</option>
+                                <option value="Y">ปิดงาน</option>
+                                <option value="N" selected>ยังไม่ปิดงาน</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label mb-1">แผนก</label>
+                            <select id="opp_company" class="form-select">
+                                <option value="">ทุกแผนก</option>
+                                @foreach($departments as $department)
+                                    <option value="{{ $department->name }}">{{ $department->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label mb-1">สถานะ</label>
+                            {{-- โหลดตามแผนกที่เลือก (production.planning.dept-options) --}}
+                            <select id="opp_status" class="form-select" disabled>
+                                <option value="">ทุกสถานะ</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label mb-1">กะการผลิต</label>
+                            <select id="opp_work_shift" class="form-select">
+                                <option value="">ทุกกะ</option>
+                                @foreach(\App\Models\WorkShift::GROUPS as $groupKey => $groupLabel)
+                                    <optgroup label="{{ $groupLabel }}">
+                                        <option value="__group:{{ $groupKey }}">{{ $groupLabel }} (ทั้งกลุ่ม)</option>
+                                        @foreach($work_shift_groups[$groupKey] ?? [] as $shift)
+                                            <option value="{{ $shift }}">{{ $shift }}</option>
+                                        @endforeach
+                                    </optgroup>
+                                @endforeach
+                                @if($work_shift_others->isNotEmpty())
+                                    <optgroup label="อื่น ๆ (ปิดใช้งาน/ไม่อยู่ใน master)">
+                                        @foreach($work_shift_others as $shift)
+                                            <option value="{{ $shift }}">{{ $shift }}</option>
+                                        @endforeach
+                                    </optgroup>
+                                @endif
+                                <option value="__none">ยังไม่ระบุกะ</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label mb-1">ค้นหาตามวันที่</label>
+                            <select id="opp_date_field" class="form-select">
+                                <option value="inplan">วันที่วางแผนผลิต (Inplan)</option>
+                                <option value="custwant">วันที่ต้องการรับ (Custwant)</option>
+                                <option value="senddate">วันที่กำหนดทบทวน (senddate)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label mb-1">วันที่เริ่ม</label>
+                            <input id="opp_date_start" type="text" class="form-control" autocomplete="off" placeholder="วว/ดด/ปปปป">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label mb-1">วันที่สิ้นสุด</label>
+                            <input id="opp_date_end" type="text" class="form-control" autocomplete="off" placeholder="วว/ดด/ปปปป">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label mb-1">วันที่บรรจุ (Packing)</label>
+                            <input id="opp_packing_date" type="text" class="form-control" autocomplete="off" placeholder="วว/ดด/ปปปป">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label mb-1">เวลาบรรจุ เริ่ม</label>
+                            <input id="opp_packing_time_start" type="text" class="form-control" autocomplete="off">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label mb-1">เวลาบรรจุ สิ้นสุด</label>
+                            <input id="opp_packing_time_end" type="text" class="form-control" autocomplete="off">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary me-auto" onclick="resetOrderPlanPdf()">
+                        <i class="ti ti-eraser me-1"></i>ล้างค่า
+                    </button>
+                    <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">ปิด</button>
+                    <button type="button" class="btn btn-success" onclick="printOrderPlanPdf('excel')">
+                        <i class="ti ti-file-spreadsheet me-1"></i>ออก Excel
+                    </button>
+                    <button type="button" class="btn btn-danger" onclick="printOrderPlanPdf('pdf')">
+                        <i class="ti ti-file-type-pdf me-1"></i>ออก PDF
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 @endsection
@@ -341,6 +458,95 @@
                 console.log("error", response.responseJSON);
             }
         });
+    });
+
+    // ── ฟอร์มค้นหาสำหรับออกรายงาน PDF (16/12/2569) ──
+    // ช่องชุดเดียวกับหน้าวางแผนการผลิต แยกจากตัวกรองตาราง Order Plan (คนละระดับ: รายการ vs Order)
+    var OPP_DATE_SEL = '#opp_date_start, #opp_date_end, #opp_packing_date';
+    var OPP_TIME_SEL = '#opp_packing_time_start, #opp_packing_time_end';
+    var oppReady = false;
+
+    function initOrderPlanPdfForm() {
+        if (oppReady) return;
+        oppReady = true;
+        // static:true = ปฏิทินอยู่ใน modal (ไม่ไปอยู่ใต้ backdrop และไม่ชน focus trap ของ modal)
+        var dateOpts = { dateFormat: 'Y-m-d', altInput: true, altFormat: 'd/m/Y', allowInput: true, disableMobile: true, static: true };
+        var timeOpts = {
+            enableTime: true, noCalendar: true, time_24hr: true, dateFormat: 'H:i',
+            allowInput: true, disableMobile: true, static: true,
+            plugins: (typeof scrollPlugin === 'function') ? [scrollPlugin()] : []
+        };
+        $(OPP_DATE_SEL).each(function () { flatpickr(this, dateOpts); });
+        $(OPP_TIME_SEL).each(function () { flatpickr(this, timeOpts); });
+    }
+
+    function openOrderPlanPdf() {
+        initOrderPlanPdfForm();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('orderPlanPdfModal')).show();
+    }
+
+    function resetOrderPlanPdf() {
+        $('#opp_search').val('');
+        $('#opp_end_job').val('N');
+        $('#opp_company').val('');
+        $('#opp_status').prop('disabled', true).html('<option value="">ทุกสถานะ</option>');
+        $('#opp_work_shift').val('');
+        $('#opp_date_field').val('inplan');
+        $(OPP_DATE_SEL + ', ' + OPP_TIME_SEL).each(function () {
+            if (this._flatpickr) this._flatpickr.clear(false); else $(this).val('');
+        });
+    }
+
+    // เปลี่ยนแผนก → โหลดสถานะของแผนกนั้น (endpoint เดียวกับหน้าวางแผน)
+    $(document).on('change', '#opp_company', function () {
+        var company = $(this).val() || '';
+        var $status = $('#opp_status');
+        $status.prop('disabled', true).html('<option value="">ทุกสถานะ</option>');
+        if (company === '') return;
+
+        $.ajax({
+            type: 'GET', url: '{{ route('production.planning.dept-options') }}', dataType: 'json',
+            data: { company: company },
+            success: function (res) {
+                var opts = '<option value="">ทุกสถานะ</option>';
+                (res.statuses || []).forEach(function (s) {
+                    var name = $('<div>').text(s.name == null ? '' : s.name).html();
+                    opts += '<option value="' + name + '">' + name + '</option>';
+                });
+                $status.html(opts).prop('disabled', false);
+            },
+            error: function () {
+                Swal.fire({ icon: 'error', title: 'ผิดพลาด', text: 'โหลดสถานะของแผนกไม่สำเร็จ กรุณาลองใหม่' });
+            }
+        });
+    });
+
+    // kind: 'pdf' = เปิดแท็บใหม่ · 'excel' = ดาวน์โหลดไฟล์ .xls (ข้อมูลชุดเดียวกัน)
+    function printOrderPlanPdf(kind) {
+        // ชื่อพารามิเตอร์ตรงกับ ProductionPlanController::dataQuery()
+        var params = {
+            search:             $('#opp_search').val() || '',
+            company:            $('#opp_company').val() || '',
+            planning_status:    $('#opp_status').val() || '',
+            work_shift:         $('#opp_work_shift').val() || '',
+            end_job:            $('#opp_end_job').val() || 'N',
+            date_field:         $('#opp_date_field').val() || 'inplan',
+            date_start:         $('#opp_date_start').val() || '',
+            date_end:           $('#opp_date_end').val() || '',
+            packing_date:       $('#opp_packing_date').val() || '',
+            packing_time_start: $('#opp_packing_time_start').val() || '',
+            packing_time_end:   $('#opp_packing_time_end').val() || ''
+        };
+        var qs = $.param(params);
+        if (kind === 'excel') {
+            window.location.href = '{{ route('production.orderplan.excel') }}?' + qs;
+        } else {
+            window.open('{{ route('production.orderplan.pdf') }}?' + qs, '_blank');
+        }
+    }
+
+    $(document).on('keydown', '#opp_search', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); printOrderPlanPdf('pdf'); }
     });
 
 </script>

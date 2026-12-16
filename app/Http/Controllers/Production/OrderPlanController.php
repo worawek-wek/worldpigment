@@ -18,9 +18,52 @@ class OrderPlanController extends Controller
             ->orderBy('name', 'asc')
             ->get(['id', 'name']);
 
+        // ตัวเลือกกะการผลิตของฟอร์ม "ออกรายงาน PDF" — ชุดเดียวกับหน้าวางแผนการผลิต (16/12/2569)
+        $work_shift_groups = \App\Models\WorkShift::activeNamesByGroup();
+        $known = collect($work_shift_groups)->flatten();
+        $work_shift_others = \App\Models\Planning::whereNotNull('work_shift')->where('work_shift', '<>', '')
+            ->distinct()->orderBy('work_shift')->pluck('work_shift')
+            ->reject(fn ($name) => $known->contains($name))->values();
+
         return view('production-planning.order-plan.index', [
-            'departments' => $departments,
+            'departments'       => $departments,
+            'work_shift_groups' => $work_shift_groups,
+            'work_shift_others' => $work_shift_others,
         ]);
+    }
+
+    /**
+     * ออกรายงาน PDF (16/12/2569 ตามที่ผู้ใช้สั่ง) — ผัง 17 คอลัมน์เดียวกับ /production-planning/planning/pdf
+     * รับพารามิเตอร์ชุดเดียวกับหน้านั้น (search / company / planning_status / work_shift / end_job /
+     * date_field / date_start / date_end / packing_date / packing_time_start / packing_time_end)
+     * จากฟอร์มค้นหาของตัวเองใน modal — ไม่ใช่ตัวกรองของตาราง Order Plan
+     *
+     * ต่างจากหน้าวางแผนที่: เฉพาะรายการของ Order = header ระดับบนสุด (parent_planning_id ว่าง)
+     * และ plan_type = ORDER ⇒ ไม่รวมแผน Semi (ทั้งที่แตกจากรายการ และที่สร้างเดี่ยว) และแผนภายใน PLAN
+     */
+    public function pdf(Request $request)
+    {
+        $plan = app(ProductionPlanController::class);
+
+        return $plan->reportPdfResponse($plan->buildReportRows($this->reportQuery($plan)), 'รายงานวางแผนผลิต (Sale Order)', 'order-plan.pdf');
+    }
+
+    /** ออก Excel ข้อมูลชุดเดียวกับ pdf() — ผังเดียวกับ /production-planning/planning/excel (16/12/2569) */
+    public function excel(Request $request)
+    {
+        $plan = app(ProductionPlanController::class);
+
+        return $plan->reportExcelResponse($plan->buildReportRows($this->reportQuery($plan)), 'รายงานวางแผนผลิต (Sale Order)', 'order-plan');
+    }
+
+    /** query รายการของรายงาน PDF/Excel — dataQuery() ของหน้าวางแผน + เฉพาะรายการของ Order */
+    private function reportQuery(ProductionPlanController $plan)
+    {
+        return $plan->dataQuery()
+            ->whereNotNull('tb_planning_header.id')
+            ->whereNull('tb_planning_header.parent_planning_id')
+            // เฉพาะ plan_type = ORDER (16/12/2569 ผู้ใช้ยืนยันครั้งสุดท้าย) — ไม่รวม PLAN และ SEMI/PIGMENT
+            ->whereRaw("UPPER(COALESCE(tb_planning_header.plan_type, '')) = 'ORDER'");
     }
 
     public function datatable()

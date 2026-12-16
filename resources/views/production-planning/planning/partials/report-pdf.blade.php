@@ -17,31 +17,37 @@
     </style>
 </head>
 <body>
-    <div class="title">รายงานวางแผนการผลิต</div>
+    {{-- 16/12/2569: หัวรายงานส่งมาจาก controller (หน้าแผนการผลิต Order ใช้ผังเดียวกัน) --}}
+    <div class="title">{{ $title ?? 'รายงานวางแผนการผลิต' }}</div>
 
     <table class="data">
         <thead>
             <tr>
-                <th style="width: 3%;">#</th>
-                <th style="width: 6%;">Orderno</th>
+                {{-- 16/12/2569: เพิ่ม Lot + น้ำหนักบรรจุ — คอลัมน์อื่นแคบลง 1% (11 คอลัมน์) ให้รวมยัง 100% --}}
+                <th style="width: 2%;">#</th>
+                <th style="width: 5%;">Orderno</th>
                 <th style="width: 6%;">เลขที่ใบเบิก</th>
-                <th style="width: 5%;">Company</th>
-                <th class="col-inplan" style="width: 7%;">Inplan</th>
+                <th style="width: 4%;">Company</th>
+                <th class="col-inplan" style="width: 6%;">Inplan</th>
                 {{-- 12/11/2569: วันที่กำหนดทบทวนล่าสุด (tb_planning.senddate) — ความกว้างทุกคอลัมน์รวม 100% --}}
-                <th style="width: 7%;">SendDate</th>
-                <th class="col-custwant" style="width: 7%;">Custwant</th>
+                <th style="width: 6%;">SendDate</th>
+                <th class="col-custwant" style="width: 6%;">Custwant</th>
                 {{-- 14/11/2569: วันเวลาบรรจุเสร็จ กว้างขึ้น + ไม่ตัดบรรทัด · Company / Itemno / น้ำหนัก TP แคบลง (รวมยัง 100%) --}}
                 <th style="width: 13%;">วันเวลาบรรจุเสร็จ</th>
+                {{-- 16/12/2569: ผลรวม tb_planning_packing.weight_packing ทุกแถวของ item (pk_weight) --}}
+                <th style="width: 6%;">น้ำหนักบรรจุ</th>
                 <th style="width: 7%;">Itemno</th>
+                {{-- 16/12/2569: tb_planning.lot --}}
+                <th style="width: 5%;">Lot</th>
                 {{-- เดิม Quantity (tb_planning.quantity) → น้ำหนัก TP (tb_planning.weight) 09/11/2569 --}}
-                <th style="width: 6%;">น้ำหนัก TP</th>
-                <th style="width: 6%;">MachineNo</th>
+                <th style="width: 5%;">น้ำหนัก TP</th>
+                <th style="width: 5%;">MachineNo</th>
                 {{-- 15/12/2569: นน.ผลิตได้รวม (tb_planning.weight_produced) ก่อนสถานะ ให้ตรงกับตารางเว็บ — คอลัมน์อื่นแคบลงให้รวมยัง 100% --}}
                 <th style="width: 6%;">นน.ผลิตได้รวม</th>
-                <th style="width: 8%;">สถานะภายใน</th>
+                <th style="width: 7%;">สถานะภายใน</th>
                 {{-- 24/11/2569: ส่งคืนเม็ด Resin / เลขที่ใบส่ง — คอลัมน์อื่นแคบลงให้รวมยัง 100% --}}
-                <th style="width: 7%;">ส่งคืนเม็ด Resin</th>
-                <th style="width: 6%;">เลขที่ใบส่ง</th>
+                <th style="width: 6%;">ส่งคืนเม็ด Resin</th>
+                <th style="width: 5%;">เลขที่ใบส่ง</th>
             </tr>
         </thead>
         <tbody>
@@ -64,7 +70,9 @@
                     <td class="text-center" style="white-space: nowrap;">
                         {{ $row->pk_last ? \Carbon\Carbon::parse($row->pk_last)->format('d/m/Y H:i') : '-' }}@if($row->pk_last && ($row->pk_count ?? 0) > 1) ({{ (int) $row->pk_count }} รายการ)@endif
                     </td>
+                    <td class="text-end">{{ $row->pk_weight !== null ? number_format((float) $row->pk_weight, 2) : '-' }}</td>
                     <td>{{ $row->itemno ?: '-' }}</td>
+                    <td class="text-center">{{ ($row->lot ?? '') !== '' ? $row->lot : '-' }}</td>
                     <td class="text-end">{{ $row->weight !== null ? number_format($row->weight, 2) : '-' }}</td>
                     <td class="text-center">{{ $row->machine_no ?: '-' }}</td>
                     <td class="text-end">{{ $row->weight_produced !== null && $row->weight_produced !== '' ? number_format((float) $row->weight_produced, 2) : '-' }}</td>
@@ -74,7 +82,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="15" class="text-center">ไม่พบข้อมูลตามเงื่อนไขที่เลือก</td>
+                    <td colspan="17" class="text-center">ไม่พบข้อมูลตามเงื่อนไขที่เลือก</td>
                 </tr>
             @endforelse
         </tbody>

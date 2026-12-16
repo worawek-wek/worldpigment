@@ -23,6 +23,9 @@ Route::prefix('production-planning')->group(function () {
     Route::get('/order-plan', [Production\OrderPlanController::class, 'index'])->name('production.orderplan.index');
     Route::get('/order-plan/datatable', [Production\OrderPlanController::class, 'datatable'])->name('production.orderplan.datatable');
     Route::get('/order-plan/detail', [Production\OrderPlanController::class, 'detail'])->name('production.orderplan.detail');
+    // ออกรายงาน PDF ผังเดียวกับหน้าวางแผน เฉพาะรายการของ Order (16/12/2569)
+    Route::get('/order-plan/pdf', [Production\OrderPlanController::class, 'pdf'])->name('production.orderplan.pdf');
+    Route::get('/order-plan/excel', [Production\OrderPlanController::class, 'excel'])->name('production.orderplan.excel');
 
 
     Route::get('/planning', [Production\ProductionPlanController::class, 'index'])->name('production.planning.index');
