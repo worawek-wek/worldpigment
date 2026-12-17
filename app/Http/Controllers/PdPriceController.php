@@ -382,22 +382,56 @@ class PdPriceController extends Controller
         if (stripos($content, 'INSERT INTO') !== false) {
             $format  = 'SQL';
             $matched = 0;
-            foreach ($lines as $i => $line) {
-                $pos = stripos($line, 'VALUES');
-                if (stripos($line, 'INSERT INTO') === false || $pos === false) {
-                    continue;
+            // อ่านทีละ "คำสั่ง" INSERT จนถึง ; (17/12/2569) — dump ของ phpMyAdmin วางแต่ละแถว
+            // ('…', 60), ไว้คนละบรรทัดกับ VALUES ⇒ เดิมอ่านแค่บรรทัดเดียวกับ VALUES จึงไม่เจอข้อมูล
+            preg_match_all('/INSERT\s+INTO\s+([`"\w.]+)\s*(?:\(([^)]*)\))?\s*VALUES\s*/i', $content, $stmts, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+            foreach ($stmts as $st) {
+                $start = $st[0][1] + strlen($st[0][0]);
+                // หาจุดจบคำสั่ง = ; ที่อยู่นอกเครื่องหมายคำพูด
+                $end = strlen($content);
+                $inQ = false;
+                for ($p = $start, $n = strlen($content); $p < $n; $p++) {
+                    $ch = $content[$p];
+                    if ($inQ) {
+                        if ($ch === '\\') {
+                            $p++;
+                        } elseif ($ch === "'") {
+                            $inQ = false;
+                        }
+                    } elseif ($ch === "'") {
+                        $inQ = true;
+                    } elseif ($ch === ';') {
+                        $end = $p;
+                        break;
+                    }
                 }
+                $body = substr($content, $start, $end - $start);
+
                 // รับเฉพาะตาราง pdprice / access_pdprice (15/12/2569 ตามที่ผู้ใช้สั่ง) — ตารางอื่นนับไว้บอกในสรุป
-                $table = preg_match('/INSERT\s+INTO\s+([`"\w.]+)/i', $line, $tm) ? self::sqlTableName($tm[1]) : '';
+                $table = self::sqlTableName($st[1][0]);
                 if (!in_array($table, self::IMPORT_TABLES, true)) {
                     $key = $table ?: '(ไม่ทราบชื่อ)';
                     $skipped[$key] = ($skipped[$key] ?? 0) + 1;
                     continue;
                 }
                 $matched++;
-                // ทุก tuple ในบรรทัด (รองรับ VALUES (..),(..) หลายแถว)
-                preg_match_all("/\\(((?:'(?:[^'\\\\]|\\\\.)*'|[^'()])*)\\)/", substr($line, $pos), $m);
-                foreach ($m[1] as $inner) {
+
+                // มีรายชื่อคอลัมน์ (`PdCode`, `Price`) = เลือกค่าตามชื่อ ไม่ต้องเดาจากจำนวนค่า
+                $codeIdx = $priceIdx = null;
+                if (isset($st[2]) && $st[2][1] >= 0) {
+                    $cols = array_map(fn ($c) => strtolower(trim($c, " \t\n`\"")), explode(',', $st[2][0]));
+                    $ci = array_search('pdcode', $cols, true);
+                    $pi = array_search('price', $cols, true);
+                    if ($ci !== false && $pi !== false) {
+                        $codeIdx = $ci;
+                        $priceIdx = $pi;
+                    }
+                }
+
+                // ทุก tuple ในคำสั่ง (รองรับหลายแถว / หลายบรรทัด)
+                preg_match_all("/\\(((?:'(?:[^'\\\\]|\\\\.)*'|[^'()])*)\\)/", $body, $m, PREG_OFFSET_CAPTURE);
+                foreach ($m[1] as [$inner, $off]) {
+                    $lineNo = substr_count($content, "\n", 0, $start + $off) + 1;
                     $vals = array_map(function ($v) {
                         $v = trim($v);
                         if (strlen($v) >= 2 && $v[0] === "'" && substr($v, -1) === "'") {
@@ -406,13 +440,15 @@ class PdPriceController extends Controller
                         return $v;
                     }, str_getcsv($inner, ',', "'", '\\'));
                     $raw = mb_substr('('.$inner.')', 0, 80);
-                    if (count($vals) === 2) {
-                        $add($i + 1, $vals[0], $vals[1], $raw);
-                    } elseif (count($vals) === 3) {        // (id, PdCode, Price) — ไฟล์สำรองของระบบนี้
-                        $add($i + 1, $vals[1], $vals[2], $raw);
+                    if ($codeIdx !== null && isset($vals[$codeIdx], $vals[$priceIdx])) {
+                        $add($lineNo, $vals[$codeIdx], $vals[$priceIdx], $raw);
+                    } elseif ($codeIdx === null && count($vals) === 2) {
+                        $add($lineNo, $vals[0], $vals[1], $raw);
+                    } elseif ($codeIdx === null && count($vals) === 3) {  // (id, PdCode, Price) — ไฟล์สำรองของระบบนี้
+                        $add($lineNo, $vals[1], $vals[2], $raw);
                     } else {
                         $count++;
-                        $errors[] = [$i + 1, $raw, 'จำนวนค่าในแถวไม่ใช่ 2 (รหัส, ราคา)'];
+                        $errors[] = [$lineNo, $raw, 'จำนวนค่าในแถวไม่ตรงกับคอลัมน์ (รหัส, ราคา)'];
                     }
                 }
             }
