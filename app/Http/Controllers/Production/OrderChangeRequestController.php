@@ -95,6 +95,13 @@ class OrderChangeRequestController extends Controller
         //   (ข) มีรายการที่เปลี่ยน senddate ในช่วง — senddate_changed_at อยู่ในช่วง (ไม่สนสถานะปิดจบงาน)
         $headers = PlanningHeader::query()
             ->whereNull('parent_planning_id')
+            // Order ที่ End Order แล้วไม่แสดง — ยกเว้นที่ End Close แล้วด้วย ยังแสดง (17/12/2569 ตามที่ผู้ใช้สั่ง)
+            // NULL นับเป็นยังไม่ปิด
+            ->where(function ($q) {
+                $q->where('end_order', '!=', 'Y')
+                  ->orWhereNull('end_order')
+                  ->orWhere('end_close', 'Y');
+            })
             ->where(function ($q) use ($from, $to) {
                 // (ก) ปิดจบงานในช่วง (เฉพาะเงื่อนไขนี้ที่ต้องปิดจบงานแล้ว)
                 $q->where(function ($qq) use ($from, $to) {
@@ -118,6 +125,14 @@ class OrderChangeRequestController extends Controller
         foreach ($headers as $h) {
             // ชื่อลูกค้า: ดึงจากตาราง morder ตาม orderno (logic เดียวกับ OrderPlanController)
             $custname = DB::table('morder')->where('Orderno', $h->orderno)->value('Custname');
+            // ไม่มีใบใน morder (เช่น แผนที่ย้ายจาก mmtt / แผนภายใน) → ชื่อจาก customer ตาม custno ของหัวแผน (17/12/2569)
+            if (trim((string) $custname) === '' && trim((string) $h->custno) !== '') {
+                $custname = DB::table('customer')->where('code', trim($h->custno))->value('name');
+            }
+            // แผน Semi เก็บรหัสแผนกไว้ใน custno (เช่น MB) ไม่มีชื่อลูกค้า → แสดงค่าที่เก็บไว้ตรง ๆ (17/12/2569 ตามที่ผู้ใช้สั่ง)
+            if (trim((string) $custname) === '' && strtoupper((string) $h->plan_type) === 'SEMI') {
+                $custname = trim((string) $h->custno);
+            }
 
             // order นี้ "ปิดจบงานในช่วง" หรือไม่ (เข้ามาทางเงื่อนไข ก)
             // ถ้าใช่ → แสดงทุกรายการเหมือนเดิม; ถ้าไม่ใช่ → แสดงเฉพาะรายการที่เปลี่ยน senddate ในช่วง (เงื่อนไข ข)
