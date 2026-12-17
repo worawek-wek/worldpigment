@@ -250,7 +250,7 @@ class OrderApprovalController extends Controller
      *   appv    = 1 อนุมัติ, 0 ยกเลิกการอนุมัติ
      *
      * เขียน `morder.appv` + `morder.appvDT` (+ `Mdate` = เวลาอนุมัติ เฉพาะใบ HM/CM/WM — 11/12/2569)
-     * — ตาราง `morder` ไม่มีคอลัมน์เก็บ "ใครเป็นคนอนุมัติ" และไม่มีที่เก็บหมายเหตุผู้บริหาร
+     * + `morder.appvBy` = รหัสพนักงานผู้อนุมัติ (17/12/2569) — ยังไม่มีที่เก็บหมายเหตุผู้บริหาร
      *   (ช่องกล่องเขียวบนฟอร์มจึงยังไม่ผูกข้อมูล ดูหมายเหตุใน CLAUDE.md)
      */
     public function approve(Request $request)
@@ -311,6 +311,8 @@ class OrderApprovalController extends Controller
         $data = [
             'appv'   => $appv ? -1 : null,
             'appvDT' => $appv ? $now : null,
+            // ผู้อนุมัติ = รหัสพนักงานที่กรอก (ผ่าน approveEmpnoError() แล้ว) · ยกเลิกอนุมัติ = ล้าง (17/12/2569)
+            'appvBy' => $appv ? trim((string) $request->input('empno')) : null,
         ];
 
         // ใบ HM / CM / WM — อนุมัติแล้วตั้งวันที่ใบ (Mdate) = เวลาอนุมัติ (11/12/2569 ตามที่ผู้ใช้สั่ง)

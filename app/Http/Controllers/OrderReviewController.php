@@ -95,6 +95,7 @@ class OrderReviewController extends Controller
             ->join('morder as m', 'm.Orderno', '=', 's.Orderno')
             ->leftJoin('customer as c', 'c.code', '=', 'm.Custno')
             ->leftJoin('emp as e', 'e.empno', '=', 'm.Emp')
+            ->leftJoin('emp as ea', 'ea.empno', '=', 'm.appvBy')   // ผู้อนุมัติ (17/12/2569)
             ->where('m.Orderno', $orderno)
             ->where('s.Runno', $runno)
             ->first([
@@ -104,6 +105,7 @@ class OrderReviewController extends Controller
                 's.Itemno', 's.nold', 's.prodname', 's.Lotno', 's.Stock', 's.Production', 's.senddate', 's.Remark',
                 'c.name as cust_name', 'c.term', 'c.cashdisc',
                 'e.empname',
+                'm.appvBy', 'ea.empname as appv_name',
             ]);
         abort_if(!$r, 404, 'ไม่พบรายการ');
         // แผนกที่ไม่มีการพิมพ์ใบทบทวนฯ (SPP — ผู้ใช้สั่ง 09/11/2569) · ฝั่งจอปิดปุ่มพิมพ์ไว้แล้ว ด่านนี้กันยิง URL ตรง
@@ -158,8 +160,8 @@ class OrderReviewController extends Controller
             'senddate'  => $r->senddate ? Carbon::parse($r->senddate)->format('d / m / y') : '',
             'taker'     => trim(trim((string) $r->Emp) . ' ' . trim((string) $r->empname)),
             'take_time' => $mdate ? $mdate->format('H:i') : '',
-            // ⚠ ชื่อผู้อนุมัติ — morder ยังไม่ได้เก็บว่าใครอนุมัติ (ผู้ใช้กำลังสืบ) จึงเว้นว่าง
-            'approver'  => '',
+            // ชื่อผู้อนุมัติ = emp.empname ของ morder.appvBy (17/12/2569) · ไม่พบชื่อ = รหัส · ใบก่อน 17/12/2569 = ว่าง
+            'approver'  => trim((string) $r->appv_name) !== '' ? trim((string) $r->appv_name) : trim((string) $r->appvBy),
             'appv_time' => $r->appvDT ? Carbon::parse($r->appvDT)->format('H:i') : '',
             'sign'      => trim((string) $r->supno),   // ลงชื่อ = รหัสผู้ขาย (ผู้ใช้ยืนยัน 03/11/2569)
         ];

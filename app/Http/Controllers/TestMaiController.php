@@ -253,7 +253,11 @@ class TestMaiController extends Controller
         if (!$parsed['rows']) {
             return response()->json([
                 'status'  => 422,
-                'message' => $parsed['fatal'] ?? 'ไม่พบข้อมูลใบเทสในไฟล์ — รองรับไฟล์ .sql (INSERT INTO testmai VALUES …)',
+                'message' => $parsed['fatal']
+                    ?? (!empty($parsed['errors'])
+                        // มีแถวแต่ใช้ไม่ได้ทั้งหมด — บอกเหตุผลของแถวแรก แทนข้อความกว้าง ๆ (17/12/2569)
+                        ? 'อ่านได้ '.$parsed['count'].' แถว แต่ใช้ไม่ได้ทั้งหมด — แถวที่ '.$parsed['errors'][0][0].': '.$parsed['errors'][0][2]
+                        : 'ไม่พบข้อมูลใบเทสในไฟล์ — รองรับไฟล์ .sql (INSERT INTO testmai VALUES …)'),
             ]);
         }
 
@@ -570,13 +574,21 @@ class TestMaiController extends Controller
             return;
         }
 
+        // ชื่อคอลัมน์ไม่สนตัวพิมพ์ (17/12/2569 — dump phpMyAdmin ของลูกค้าเป็นตัวพิมพ์เล็กทั้งหมด testno/tdate/…)
+        // + ชื่อสะกดต่าง: tdesc = TDecs
+        $known = array_merge(array_keys(self::TEXT_FIELDS), self::NUM_FIELDS, self::DATE_FIELDS, ['App'], array_keys(TestMai::FLAGS));
+        $canon = ['tdesc' => 'TDecs'];
+        foreach ($known as $k) {
+            $canon[strtolower($k)] = $k;
+        }
+        $cols = array_map(fn ($c) => $canon[strtolower(trim((string) $c))] ?? $c, $cols);
+
         $raw = array_combine($cols, $vals);
         if (!array_key_exists('TestNo', $raw)) {
             $errors[] = [$no, '', 'ไฟล์ไม่มีคอลัมน์ TestNo'];
             return;
         }
 
-        $known = array_merge(array_keys(self::TEXT_FIELDS), self::NUM_FIELDS, self::DATE_FIELDS, ['App'], array_keys(TestMai::FLAGS));
         $raw   = array_intersect_key($raw, array_flip($known));   // ตัดคอลัมน์ที่ระบบไม่รู้จัก
 
         $testno = trim((string) $raw['TestNo']);
