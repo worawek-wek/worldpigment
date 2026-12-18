@@ -307,6 +307,26 @@ class ProductionPlanController extends Controller
             $row->end_job_label = ($row->end_job ?? 'N') === 'Y' ? 'ปิดงาน' : 'ยังไม่ปิดงาน';
         }
 
+        // เกรดเข้าคลัง (tb_planning_warehouse.warehouse_grade, 18/12/2569 ตามที่ผู้ใช้สั่ง)
+        //   หลายแถวเข้าคลัง = เกรดไม่ซ้ำ เรียงตามลำดับแถว คั่นด้วย ", " · ไม่มี = '' (แสดง -)
+        //   ดึงครั้งเดียวทั้งรายงาน (ไม่ใส่ใน dataQuery เพราะตารางเว็บไม่ได้ใช้)
+        $gradeMap = [];
+        if ($rows->isNotEmpty() && \Illuminate\Support\Facades\Schema::hasColumn('tb_planning_warehouse', 'warehouse_grade')) {
+            foreach ($rows->pluck('id')->filter()->unique()->chunk(1000) as $ids) {
+                $grades = DB::table('tb_planning_warehouse')
+                    ->whereIn('planning_id', $ids->all())
+                    ->whereNotNull('warehouse_grade')->where('warehouse_grade', '<>', '')
+                    ->orderBy('planning_id')->orderBy('sort')->orderBy('id')
+                    ->get(['planning_id', 'warehouse_grade']);
+                foreach ($grades as $g) {
+                    $gradeMap[$g->planning_id][$g->warehouse_grade] = true;
+                }
+            }
+        }
+        foreach ($rows as $row) {
+            $row->wh_grade_text = implode(', ', array_keys($gradeMap[$row->id] ?? []));
+        }
+
         return $rows;
     }
 
@@ -320,6 +340,7 @@ class ProductionPlanController extends Controller
             // 'Quantity' (tb_planning.quantity = น้ำหนัก PO) → น้ำหนัก TP (tb_planning.weight) — 09/11/2569 ตามที่ผู้ใช้สั่ง
             'วันเวลาบรรจุเสร็จ',
             'น้ำหนักบรรจุ', // ผลรวม tb_planning_packing.weight_packing (pk_weight) — 16/12/2569 ตามที่ผู้ใช้สั่ง
+            'เกรดเข้าคลัง', // tb_planning_warehouse.warehouse_grade (wh_grade_text) — 18/12/2569 ตามที่ผู้ใช้สั่ง
             'Itemno',
             'Lot', // tb_planning.lot — 16/12/2569 ตามที่ผู้ใช้สั่ง
             'น้ำหนัก TP', 'MachineNo',
@@ -335,7 +356,7 @@ class ProductionPlanController extends Controller
     }
 
     /**
-     * ออก Excel ผังรายงานวางแผนการผลิต (17 คอลัมน์) จากแถวที่ประกอบด้วย buildReportRows()
+     * ออก Excel ผังรายงานวางแผนการผลิต (18 คอลัมน์ — + เกรดเข้าคลัง 18/12/2569) จากแถวที่ประกอบด้วย buildReportRows()
      * ใช้ร่วมกับ OrderPlanController::excel() (16/12/2569) · $filePrefix = ชื่อไฟล์ก่อนวันเวลา
      */
     public function reportExcelResponse($rows, string $title, string $filePrefix, string $subtitle = '')
@@ -346,8 +367,9 @@ class ProductionPlanController extends Controller
 
         $headers = $this->reportHeaders();
         // 16/12/2569: + น้ำหนักบรรจุ (I) + Lot (K) — คอลัมน์หลังจากนั้นเลื่อน 2 ช่อง (ถึง Q)
-        $cols    = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q'];
-        $lastCol = 'Q';
+        // 18/12/2569: + เกรดเข้าคลัง (J) — Itemno ไปจนท้ายเลื่อน 1 ช่อง (ถึง R)
+        $cols    = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R'];
+        $lastCol = 'R';
 
         // หัวรายงาน
         $sheet->setCellValue('A1', $title);
@@ -408,18 +430,20 @@ class ProductionPlanController extends Controller
             $sheet->setCellValue("H{$r}", $packing);
             // น้ำหนักบรรจุรวม (pk_weight) — 16/12/2569
             $sheet->setCellValue("I{$r}", $row->pk_weight !== null ? number_format((float) $row->pk_weight, 2) : '-');
-            $sheet->setCellValueExplicit("J{$r}", $row->itemno ?: '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            // เกรดเข้าคลัง — 18/12/2569
+            $sheet->setCellValueExplicit("J{$r}", ($row->wh_grade_text ?? '') !== '' ? $row->wh_grade_text : '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("K{$r}", $row->itemno ?: '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             // Lot (tb_planning.lot) — 16/12/2569
-            $sheet->setCellValueExplicit("K{$r}", ($row->lot ?? '') !== '' ? $row->lot : '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("L{$r}", ($row->lot ?? '') !== '' ? $row->lot : '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             // น้ำหนัก TP (tb_planning.weight) แทน quantity — 09/11/2569
-            $sheet->setCellValue("L{$r}", $row->weight !== null ? number_format($row->weight, 2) : '-');
-            $sheet->setCellValueExplicit("M{$r}", $row->machine_no ?: '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValue("M{$r}", $row->weight !== null ? number_format($row->weight, 2) : '-');
+            $sheet->setCellValueExplicit("N{$r}", $row->machine_no ?: '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             // นน.ผลิตได้รวม (tb_planning.weight_produced) — 15/12/2569 ตามที่ผู้ใช้สั่ง
-            $sheet->setCellValue("N{$r}", $row->weight_produced !== null && $row->weight_produced !== '' ? number_format((float) $row->weight_produced, 2) : '-');
-            $sheet->setCellValue("O{$r}", $status);
+            $sheet->setCellValue("O{$r}", $row->weight_produced !== null && $row->weight_produced !== '' ? number_format((float) $row->weight_produced, 2) : '-');
+            $sheet->setCellValue("P{$r}", $status);
             // ส่งคืนเม็ด Resin / เลขที่ใบส่ง (24/11/2569)
-            $sheet->setCellValueExplicit("P{$r}", ($row->resin_return ?? '') !== '' ? $row->resin_return : '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
-            $sheet->setCellValueExplicit("Q{$r}", ($row->delivery_no ?? '') !== '' ? $row->delivery_no : '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("Q{$r}", ($row->resin_return ?? '') !== '' ? $row->resin_return : '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("R{$r}", ($row->delivery_no ?? '') !== '' ? $row->delivery_no : '-', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $r++;
         }
 
@@ -448,7 +472,7 @@ class ProductionPlanController extends Controller
     }
 
     /**
-     * ออก PDF ผังรายงานวางแผนการผลิต (17 คอลัมน์) จากแถวที่ประกอบด้วย buildReportRows()
+     * ออก PDF ผังรายงานวางแผนการผลิต (18 คอลัมน์ — + เกรดเข้าคลัง 18/12/2569) จากแถวที่ประกอบด้วย buildReportRows()
      * ใช้ร่วมกับ OrderPlanController::pdf() (16/12/2569)
      */
     public function reportPdfResponse($rows, string $title, string $fileName, string $subtitle = '')
@@ -887,6 +911,10 @@ class ProductionPlanController extends Controller
             'weight_warehouse.*'   => 'nullable|string|max:255',
             'warehouse_remark'     => 'nullable|array',
             'warehouse_remark.*'   => 'nullable|string|max:1000',
+            // เกรดการเข้าคลัง (tb_planning_warehouse.warehouse_grade, 18/12/2569) — ตัวเลือกชุดเดียวกับเกรดการบรรจุ
+            //   ไม่บังคับ Rule::in เพราะฟอร์มส่งค่าเดิมนอกรายการกลับมาได้ ("(ค่าเดิม)")
+            'warehouse_grade'      => 'nullable|array',
+            'warehouse_grade.*'    => 'nullable|string|max:20',
             'shortage_remark'    => 'nullable|string|max:1000',
             'planning_remark'    => 'nullable|string|max:1000',
             'mdate'              => 'nullable|date',
@@ -1080,7 +1108,8 @@ class ProductionPlanController extends Controller
                         $this->loadedIds($request, 'warehouse_loaded_ids'),
                         (array) $request->input('warehouse_datetime', []),
                         (array) $request->input('weight_warehouse', []),
-                        (array) $request->input('warehouse_remark', [])
+                        (array) $request->input('warehouse_remark', []),
+                        $request->has('warehouse_grade') ? (array) $request->input('warehouse_grade', []) : null
                     );
                 }
             }

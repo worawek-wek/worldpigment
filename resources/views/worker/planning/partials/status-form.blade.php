@@ -82,9 +82,10 @@
             </button>
         </div>
         <div class="row gx-2 d-none d-md-flex border-bottom pb-1 wpk-head" style="margin-left:0;margin-right:0;">
-            <div class="col-md-4">วันเวลาที่เข้าคลัง</div>
+            <div class="col-md-3">วันเวลาที่เข้าคลัง</div>
             <div class="col-md-3">น้ำหนักเข้าคลัง</div>
-            <div class="col-md-4">หมายเหตุ</div>
+            <div class="col-md-2">เกรด</div>
+            <div class="col-md-3">หมายเหตุ</div>
             <div class="col-md-1 text-center">ลบ</div>
         </div>
         <div id="worker_warehouse_rows">

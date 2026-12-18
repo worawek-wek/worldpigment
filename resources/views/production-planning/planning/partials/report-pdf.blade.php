@@ -38,9 +38,12 @@
                 <th style="width: 6%;">SendDate</th>
                 <th class="col-custwant" style="width: 6%;">Custwant</th>
                 {{-- 14/11/2569: วันเวลาบรรจุเสร็จ กว้างขึ้น + ไม่ตัดบรรทัด · Company / Itemno / น้ำหนัก TP แคบลง (รวมยัง 100%) --}}
-                <th style="width: 13%;">วันเวลาบรรจุเสร็จ</th>
+                {{-- 18/12/2569: แคบลง 13 → 11% ให้คอลัมน์เกรดเข้าคลัง (สถานะ / ส่งคืนเม็ด Resin แคบลงอีกคอลัมน์ละ 1%) --}}
+                <th style="width: 11%;">วันเวลาบรรจุเสร็จ</th>
                 {{-- 16/12/2569: ผลรวม tb_planning_packing.weight_packing ทุกแถวของ item (pk_weight) --}}
                 <th style="width: 6%;">น้ำหนักบรรจุ</th>
+                {{-- 18/12/2569: tb_planning_warehouse.warehouse_grade (หลายแถว = คั่นด้วย ", ") --}}
+                <th style="width: 4%;">เกรดเข้าคลัง</th>
                 <th style="width: 7%;">Itemno</th>
                 {{-- 16/12/2569: tb_planning.lot --}}
                 <th style="width: 5%;">Lot</th>
@@ -49,9 +52,9 @@
                 <th style="width: 5%;">MachineNo</th>
                 {{-- 15/12/2569: นน.ผลิตได้รวม (tb_planning.weight_produced) ก่อนสถานะ ให้ตรงกับตารางเว็บ — คอลัมน์อื่นแคบลงให้รวมยัง 100% --}}
                 <th style="width: 6%;">นน.ผลิตได้รวม</th>
-                <th style="width: 7%;">สถานะภายใน</th>
+                <th style="width: 6%;">สถานะภายใน</th>
                 {{-- 24/11/2569: ส่งคืนเม็ด Resin / เลขที่ใบส่ง — คอลัมน์อื่นแคบลงให้รวมยัง 100% --}}
-                <th style="width: 6%;">ส่งคืนเม็ด Resin</th>
+                <th style="width: 5%;">ส่งคืนเม็ด Resin</th>
                 <th style="width: 5%;">เลขที่ใบส่ง</th>
             </tr>
         </thead>
@@ -76,6 +79,7 @@
                         {{ $row->pk_last ? \Carbon\Carbon::parse($row->pk_last)->format('d/m/Y H:i') : '-' }}@if($row->pk_last && ($row->pk_count ?? 0) > 1) ({{ (int) $row->pk_count }} รายการ)@endif
                     </td>
                     <td class="text-end">{{ $row->pk_weight !== null ? number_format((float) $row->pk_weight, 2) : '-' }}</td>
+                    <td class="text-center">{{ ($row->wh_grade_text ?? '') !== '' ? $row->wh_grade_text : '-' }}</td>
                     <td>{{ $row->itemno ?: '-' }}</td>
                     <td class="text-center">{{ ($row->lot ?? '') !== '' ? $row->lot : '-' }}</td>
                     <td class="text-end">{{ $row->weight !== null ? number_format($row->weight, 2) : '-' }}</td>
@@ -87,7 +91,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="17" class="text-center">ไม่พบข้อมูลตามเงื่อนไขที่เลือก</td>
+                    <td colspan="18" class="text-center">ไม่พบข้อมูลตามเงื่อนไขที่เลือก</td>
                 </tr>
             @endforelse
         </tbody>

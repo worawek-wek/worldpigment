@@ -20,8 +20,11 @@ class PlanningWarehouse extends Model
      *  - ลบเฉพาะแถวที่ฟอร์มเคยโหลดมา ($loaded_ids) แล้วหายไปจากฟอร์ม
      *  - แถวที่ฟอร์มไม่เคยเห็น (Worker เพิ่มระหว่างเปิดฟอร์มค้าง) ไม่ถูกแตะ
      */
-    public static function mergeRows($planning_id, array $ids, array $loaded_ids, array $datetimes, array $weights, array $remarks): void
+    public static function mergeRows($planning_id, array $ids, array $loaded_ids, array $datetimes, array $weights, array $remarks, ?array $grades = null): void
     {
+        // $grades = เกรด (warehouse_grade, 18/12/2569) คู่ขนาน · null = ไม่แตะคอลัมน์นี้ (ฟอร์มรุ่นเก่าที่เปิดค้าง)
+        $grades = static::gradesIfSupported($grades);
+
         $nextSort = ((int) static::where('planning_id', $planning_id)->max('sort')) + 1;
 
         $count = max(count($ids), count($datetimes), count($weights), count($remarks));
@@ -36,8 +39,10 @@ class PlanningWarehouse extends Model
             $weight_raw = str_replace(',', '', trim((string) ($weights[$i] ?? '')));
             $weight_val = ($weight_raw !== '' && is_numeric($weight_raw)) ? (float) $weight_raw : null;
 
+            $grade = $grades !== null ? static::grade($grades[$i] ?? null) : null;
+
             // ข้ามแถวที่ว่างทั้งหมด (แถวเดิมที่ถูกล้างค่า = ไม่อยู่ใน $keep จึงถูกลบด้านล่าง)
-            if ($datetime === '' && $weight_val === null && $remark === '') {
+            if ($datetime === '' && $weight_val === null && $remark === '' && $grade === null) {
                 continue;
             }
 
@@ -46,6 +51,9 @@ class PlanningWarehouse extends Model
                 'weight_warehouse' => $weight_val,
                 'warehouse_remark' => $remark !== '' ? $remark : null,
             ];
+            if ($grades !== null) {
+                $data['warehouse_grade'] = $grade;
+            }
 
             if ($id > 0) {
                 static::where('planning_id', $planning_id)->where('id', $id)->update($data);
@@ -65,8 +73,10 @@ class PlanningWarehouse extends Model
      *  - ทุกแถวที่ส่งมา = แถวใหม่ (insert, sort ต่อท้าย) · ข้ามแถวที่ว่างทั้งหมด
      *  - แถวเดิมไม่ถูกแก้ไข/ลบเลย
      */
-    public static function appendRows($planning_id, array $datetimes, array $weights, array $remarks): void
+    public static function appendRows($planning_id, array $datetimes, array $weights, array $remarks, ?array $grades = null): void
     {
+        $grades = static::gradesIfSupported($grades);
+
         $nextSort = ((int) static::where('planning_id', $planning_id)->max('sort')) + 1;
 
         $count = max(count($datetimes), count($weights), count($remarks));
@@ -78,17 +88,48 @@ class PlanningWarehouse extends Model
             $weight_raw = str_replace(',', '', trim((string) ($weights[$i] ?? '')));
             $weight_val = ($weight_raw !== '' && is_numeric($weight_raw)) ? (float) $weight_raw : null;
 
-            if ($datetime === '' && $weight_val === null && $remark === '') {
+            $grade = $grades !== null ? static::grade($grades[$i] ?? null) : null;
+
+            if ($datetime === '' && $weight_val === null && $remark === '' && $grade === null) {
                 continue;
             }
 
-            static::create([
+            $data = [
                 'planning_id'        => $planning_id,
                 'warehouse_datetime' => $datetime !== '' ? $datetime : null,
                 'weight_warehouse'   => $weight_val,
                 'warehouse_remark'   => $remark !== '' ? $remark : null,
                 'sort'               => $nextSort++,
-            ]);
+            ];
+            if ($grades !== null) {
+                $data['warehouse_grade'] = $grade;
+            }
+
+            static::create($data);
         }
+    }
+
+    private static function grade($raw): ?string
+    {
+        $grade = mb_substr(trim((string) $raw), 0, 20);
+
+        return $grade !== '' ? $grade : null;
+    }
+
+    /**
+     * คืน $grades เฉพาะเมื่อตารางมีคอลัมน์ warehouse_grade แล้ว (18/12/2569)
+     * กัน server ที่ยังไม่ได้รัน migration บันทึกการเข้าคลังไม่ได้ (Unknown column)
+     */
+    private static function gradesIfSupported(?array $grades): ?array
+    {
+        static $hasColumn = null;
+        if ($grades === null) {
+            return null;
+        }
+        if ($hasColumn === null) {
+            $hasColumn = \Illuminate\Support\Facades\Schema::hasColumn((new static)->getTable(), 'warehouse_grade');
+        }
+
+        return $hasColumn ? $grades : null;
     }
 }

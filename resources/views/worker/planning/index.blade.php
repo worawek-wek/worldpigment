@@ -194,11 +194,12 @@
 
     // รวบรวมเฉพาะแถวใหม่เป็น array คู่ขนาน (ตัดคอมมาจากน้ำหนัก)
     function collectWarehouse() {
-        var data = { warehouse_datetime: [], weight_warehouse: [], warehouse_remark: [] };
+        var data = { warehouse_datetime: [], weight_warehouse: [], warehouse_grade: [], warehouse_remark: [] };
         $('#worker_warehouse_rows .worker-warehouse-row.wwh-new').each(function () {
             var $r = $(this);
             data.warehouse_datetime.push($r.find('.wwh-datetime').val() || '');
             data.weight_warehouse.push(String($r.find('.wwh-weight').val() || '').replace(/,/g, ''));
+            data.warehouse_grade.push($r.find('.wwh-grade').val() || ''); // เกรด (18/12/2569)
             data.warehouse_remark.push($r.find('.wwh-remark').val() || '');
         });
         return data;

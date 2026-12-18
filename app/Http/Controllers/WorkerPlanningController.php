@@ -254,6 +254,9 @@ class WorkerPlanningController extends Controller
             'weight_warehouse.*'   => 'nullable|string|max:255',
             'warehouse_remark'     => 'nullable|array',
             'warehouse_remark.*'   => 'nullable|string|max:1000',
+            // เกรดการเข้าคลัง (18/12/2569) — แถวใหม่เท่านั้น จึงรับเฉพาะตัวเลือกใน config
+            'warehouse_grade'      => 'nullable|array',
+            'warehouse_grade.*'    => ['nullable', 'string', \Illuminate\Validation\Rule::in((array) config('planning.packing_grades', []))],
         ], [
             'packing_datetime.*.date_format' => 'รูปแบบวันเวลาที่บรรจุเสร็จไม่ถูกต้อง',
             'pack_remark.*.max'              => 'หมายเหตุการบรรจุยาวเกินไป',
@@ -300,7 +303,8 @@ class WorkerPlanningController extends Controller
                     $job->id,
                     (array) $request->input('warehouse_datetime', []),
                     (array) $request->input('weight_warehouse', []),
-                    (array) $request->input('warehouse_remark', [])
+                    (array) $request->input('warehouse_remark', []),
+                    $request->has('warehouse_grade') ? (array) $request->input('warehouse_grade', []) : null
                 );
             });
         }

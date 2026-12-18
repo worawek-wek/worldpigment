@@ -608,42 +608,34 @@
             <div class="col-12">
                 {{-- หัวคอลัมน์ (แสดงครั้งเดียว) --}}
                 <div class="row g-2 fw-semibold small text-muted mb-1 d-none d-md-flex">
-                    <div class="col-md-4">วันเวลาที่เข้าคลัง (Warehouse Datetime)</div>
+                    <div class="col-md-3">วันเวลาที่เข้าคลัง (Warehouse Datetime)</div>
                     <div class="col-md-3">น้ำหนักเข้าคลัง (Weight Warehouse)</div>
-                    <div class="col-md-4">หมายเหตุการเข้าคลัง (Warehouse Remark)</div>
+                    <div class="col-md-2">เกรด (Grade)</div>
+                    <div class="col-md-3">หมายเหตุการเข้าคลัง (Warehouse Remark)</div>
                     <div class="col-md-1"></div>
                 </div>
                 <div id="warehouse_rows">
+                    {{-- แถวจาก partial warehouse-row (18/12/2569 — เพิ่มช่องเกรด) --}}
                     @if($packing_locked)
                         {{-- ล็อก: แสดงอ่านอย่างเดียว (ไม่มี name → ไม่ถูกส่ง, ไม่มีปุ่มลบ) --}}
                         @forelse($warehouse_rows as $row)
-                            <div class="row g-2 align-items-center mb-2 warehouse-row">
-                                <div class="col-md-4"><input type="text" class="form-control form-control-sm" value="{{ $row->warehouse_datetime ? \Carbon\Carbon::parse($row->warehouse_datetime)->format('d/m/Y H:i') : '' }}" disabled></div>
-                                <div class="col-md-3"><input type="text" class="form-control form-control-sm text-end" value="{{ $row->weight_warehouse !== null ? number_format((float) $row->weight_warehouse, 2) : '' }}" disabled></div>
-                                <div class="col-md-4"><input type="text" class="form-control form-control-sm" value="{{ $row->warehouse_remark ?? '' }}" disabled></div>
-                                <div class="col-md-1"></div>
-                            </div>
+                            @include('production-planning.planning.partials.warehouse-row', ['row' => $row, 'locked' => true])
                         @empty
                             <div class="text-muted small py-1">— ไม่มีข้อมูลการเข้าคลัง —</div>
                         @endforelse
                     @else
                         @forelse($warehouse_rows as $row)
-                            <div class="row g-2 align-items-center mb-2 warehouse-row">
-                                <div class="col-md-4"><input type="hidden" name="warehouse_id[]" value="{{ $row->id }}"><input type="text" name="warehouse_datetime[]" class="form-control form-control-sm flatpickr-datetime" autocomplete="off" placeholder="วว/ดด/ปปปป ชช:นน" value="{{ $row->warehouse_datetime ? \Carbon\Carbon::parse($row->warehouse_datetime)->format('Y-m-d H:i') : '' }}"></div>
-                                <div class="col-md-3"><input type="text" name="weight_warehouse[]" inputmode="decimal" class="form-control form-control-sm js-number-format" placeholder="0.00" value="{{ $row->weight_warehouse !== null ? number_format((float) $row->weight_warehouse, 2) : '' }}"></div>
-                                <div class="col-md-4"><input type="text" name="warehouse_remark[]" class="form-control form-control-sm" placeholder="หมายเหตุการเข้าคลัง" value="{{ $row->warehouse_remark ?? '' }}"></div>
-                                <div class="col-md-1"><button type="button" class="btn btn-sm btn-outline-danger btn_remove_warehouse" title="ลบ"><i class="ti ti-trash"></i></button></div>
-                            </div>
+                            @include('production-planning.planning.partials.warehouse-row', ['row' => $row])
                         @empty
-                            <div class="row g-2 align-items-center mb-2 warehouse-row">
-                                <div class="col-md-4"><input type="hidden" name="warehouse_id[]" value=""><input type="text" name="warehouse_datetime[]" class="form-control form-control-sm flatpickr-datetime" autocomplete="off" placeholder="วว/ดด/ปปปป ชช:นน"></div>
-                                <div class="col-md-3"><input type="text" name="weight_warehouse[]" inputmode="decimal" class="form-control form-control-sm js-number-format" placeholder="0.00"></div>
-                                <div class="col-md-4"><input type="text" name="warehouse_remark[]" class="form-control form-control-sm" placeholder="หมายเหตุการเข้าคลัง"></div>
-                                <div class="col-md-1"><button type="button" class="btn btn-sm btn-outline-danger btn_remove_warehouse" title="ลบ"><i class="ti ti-trash"></i></button></div>
-                            </div>
+                            @include('production-planning.planning.partials.warehouse-row', ['row' => null])
                         @endforelse
                     @endif
                 </div>
+                @unless($packing_locked)
+                    <template id="warehouse_row_tpl">
+                        @include('production-planning.planning.partials.warehouse-row', ['row' => null])
+                    </template>
+                @endunless
             </div>
         </div>
 
@@ -1381,13 +1373,9 @@ window.wpBindHolidayWarn = function (el, label) {
     });
 
     // ── การ์ด "การเข้าคลัง": เพิ่ม/ลบแถว (บันทึกลง tb_planning_warehouse, 29/10/2569) ──
+    // แถวใหม่ = <template id="warehouse_row_tpl"> (partial warehouse-row, 18/12/2569 — มีช่องเกรด)
     function warehouseRowHtml() {
-        return '<div class="row g-2 align-items-center mb-2 warehouse-row">'
-            + '<div class="col-md-4"><input type="hidden" name="warehouse_id[]" value=""><input type="text" name="warehouse_datetime[]" class="form-control form-control-sm flatpickr-datetime" autocomplete="off" placeholder="วว/ดด/ปปปป ชช:นน"></div>'
-            + '<div class="col-md-3"><input type="text" name="weight_warehouse[]" inputmode="decimal" class="form-control form-control-sm js-number-format" placeholder="0.00"></div>'
-            + '<div class="col-md-4"><input type="text" name="warehouse_remark[]" class="form-control form-control-sm" placeholder="หมายเหตุการเข้าคลัง"></div>'
-            + '<div class="col-md-1"><button type="button" class="btn btn-sm btn-outline-danger btn_remove_warehouse" title="ลบ"><i class="ti ti-trash"></i></button></div>'
-            + '</div>';
+        return $('#warehouse_row_tpl').html();
     }
     $('#btn_add_warehouse').on('click', function () {
         var $row = $(warehouseRowHtml()).appendTo('#warehouse_rows');
@@ -1397,7 +1385,7 @@ window.wpBindHolidayWarn = function (el, label) {
     $('#warehouse_rows').on('click', '.btn_remove_warehouse', function () {
         var $rows = $('#warehouse_rows .warehouse-row');
         if ($rows.length <= 1) {
-            $(this).closest('.warehouse-row').find('input').each(function () {
+            $(this).closest('.warehouse-row').find('input:not([type=hidden]), select').each(function () {
                 if (this._flatpickr) this._flatpickr.clear();
                 else this.value = '';
             });
@@ -1417,7 +1405,7 @@ window.wpBindHolidayWarn = function (el, label) {
         var isWarehouse = $('#planning_item_status option:selected').attr('data-warehouse') === 'Y';
         if ($card.data('locked') == 1) return;
 
-        $card.find('#warehouse_rows input').each(function () {
+        $card.find('#warehouse_rows input, #warehouse_rows select').each(function () {
             this.disabled = !isWarehouse;
             if (this._flatpickr && this._flatpickr.altInput) this._flatpickr.altInput.disabled = !isWarehouse;
         });
