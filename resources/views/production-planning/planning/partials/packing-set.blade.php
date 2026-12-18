@@ -5,7 +5,7 @@
      class packing-row คงเดิม — JS (เพิ่ม/ลบ/รวมน้ำหนัก/ปุ่ม End Job) อ้างชื่อนี้ --}}
 @php
     $locked   = $locked ?? false;
-    $grades   = (array) config('planning.packing_grades', []);
+    $grades   = \App\Models\PlanningPacking::grades();
     $curGrade = $row->pack_grade ?? '';
     $fmt      = fn ($v, $d = 2) => $v !== null && $v !== '' ? number_format((float) $v, $d) : '';
     $n        = fn ($name) => $locked ? '' : 'name="' . $name . '[]"';

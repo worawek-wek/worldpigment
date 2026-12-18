@@ -897,7 +897,7 @@ class ProductionPlanController extends Controller
             'pack_remark.*'      => 'nullable|string|max:1000',
             // ชุดการบรรจุ: เกรด / นน.เข้าคลัง / นน.ต่อหน่วย (16/12/2569)
             'pack_grade'              => 'nullable|array',
-            'pack_grade.*'            => ['nullable', 'string', \Illuminate\Validation\Rule::in((array) config('planning.packing_grades', []))],
+            'pack_grade.*'            => ['nullable', 'string', \Illuminate\Validation\Rule::in(\App\Models\PlanningPacking::grades())],
             'pack_weight_warehouse'   => 'nullable|array',
             'pack_weight_warehouse.*' => 'nullable|string|max:255',
             'pack_weight_unit'        => 'nullable|array',

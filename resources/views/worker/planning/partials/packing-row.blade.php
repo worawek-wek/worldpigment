@@ -4,7 +4,7 @@
        บรรทัด 1: วันเวลาที่บรรจุเสร็จ · น้ำหนักบรรจุได้ · เกรด
        บรรทัด 2: นน.เข้าคลัง · นน.ต่อหน่วย · หมายเหตุ · ลบ/กุญแจ --}}
 @php
-    $grades = (array) config('planning.packing_grades', []);
+    $grades = \App\Models\PlanningPacking::grades();
     $fmt    = fn ($v) => $v !== null && $v !== '' ? number_format((float) $v, 2) : '';
 @endphp
 @if($row)

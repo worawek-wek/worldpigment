@@ -1,7 +1,7 @@
 {{-- แถวการเข้าคลัง 1 แถว ใน modal อัพเดทสถานะ (Worker) — $row = PlanningWarehouse (แถวเดิม) หรือ null (แถวใหม่)
      แถวเดิม: อ่านอย่างเดียว (readonly, ไม่มีปุ่มลบ, ไม่ถูกส่งไป server) · แถวใหม่: กรอกได้ ลบได้ก่อนบันทึก (29/10/2569)
      ความกว้างคอลัมน์ 3/3/2/3/1 ต้องตรงกับหัวคอลัมน์ใน status-form (เพิ่มเกรด 18/12/2569) --}}
-@php $grades = (array) config('planning.packing_grades', []); @endphp
+@php $grades = \App\Models\PlanningPacking::grades(); @endphp
 @if($row)
 <div class="row gx-2 gy-1 align-items-center py-2 border-bottom worker-warehouse-row wwh-saved">
     <div class="col-12 col-md-3">

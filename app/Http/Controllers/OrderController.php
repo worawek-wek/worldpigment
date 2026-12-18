@@ -303,7 +303,14 @@ class OrderController extends Controller
             ->orderBy('Runno')
             ->get();
 
-        $locked = OrderChangeController::lockedRunnos($orderno);
+        /* รายการที่ล็อกน้ำหนัก/กำหนดส่ง + ห้ามลบ:
+           (1) มีประวัติในฟอร์ม "การเปลี่ยนแปลงคำสั่งซื้อ" แล้ว (20/10/2569)
+           (2) ใบอนุมัติแล้ว + ส่งลูกค้าแล้ว (มีวันที่ลูกค้าได้รับ/เลขที่ใบส่ง) — กติกาแบ่ง Lot 18/12/2569
+           ใบอนุมัติแล้ว: แถวอื่นแก้ S/P ได้ (น้ำหนักรวมต้องเท่าเดิม) แต่กำหนดส่งล็อกทุกแถว (send_locked) */
+        $approved = self::checked($order->appv);
+        $locked   = $approved
+            ? $this->approvedItemState($orderno)['protected']
+            : OrderChangeController::lockedRunnos($orderno);
 
         // รหัสสินค้าหลักของใบ (ฟอร์มเดิมโชว์ช่องเดียวมุมขวาบน) = รหัสแรกที่พบในรายการ
         $itemno = optional($items->first(function ($r) {
@@ -314,7 +321,7 @@ class OrderController extends Controller
             'found'     => true,
             'order'     => $this->orderPayload($order),
             // รายการที่มีประวัติการเปลี่ยนแปลงแล้ว → ฟอร์มล็อกน้ำหนัก/กำหนดส่ง + ห้ามลบ (20/10/2569)
-            'items'     => $items->map(fn ($r) => $this->itemPayload($r, $locked))->values(),
+            'items'     => $items->map(fn ($r) => $this->itemPayload($r, $locked) + ['send_locked' => $approved])->values(),
             'customer'  => $this->customerPayload($order->Custno),
             'dvpoints'  => $this->dvpoints($order->Custno),
             'itemno'    => $itemno,
@@ -1006,6 +1013,15 @@ class OrderController extends Controller
             }
         }
 
+        /* ใบอนุมัติแล้ว = แบ่ง Lot ได้ แต่ห้ามเปลี่ยนสิ่งที่ตกลงกับลูกค้า (18/12/2569 ตามที่ผู้ใช้สั่ง)
+           น้ำหนักรวม S/P ต้องเท่าเดิม · แถวใหม่ใช้กำหนดส่งที่มีอยู่ในใบ — ไม่ผ่าน = ใช้ฟอร์ม "การเปลี่ยนแปลงคำสั่งซื้อ" */
+        if ($approved) {
+            $lotError = $this->approvedItemsError(trim((string) $request->input('Orderno')), $items);
+            if ($lotError) {
+                return response()->json(['status' => false, 'lot_rule' => true, 'message' => $lotError], 422);
+            }
+        }
+
         try {
             $orderno = DB::transaction(function () use ($request, $mode, $type, $custno, $cust, $items, $approved) {
                 if ($mode === 'insert') {
@@ -1025,7 +1041,7 @@ class OrderController extends Controller
                         ->update($this->headerPayload($request, $custno, $cust, 'update', $approved));
                 }
 
-                $this->syncItems($orderno, $items);
+                $this->syncItems($orderno, $items, $approved);
 
                 // ฟอร์มตรวจราคาเม็ด CP (16/10/2569) — ส่งมาเฉพาะใบที่เข้าเงื่อนไข (ฝั่งจอเป็นคนตัดสิน)
                 if (is_array($request->input('cp'))) {
@@ -1423,6 +1439,9 @@ class OrderController extends Controller
                ⚠ ยกเลิกอนุมัติแล้วใบกลับเข้าคิว → แก้ราคาได้อีกครั้ง (ยึดสถานะ ณ ตอนบันทึก) */
             if ($approved) {
                 unset($data['price']);
+                /* 18/12/2569: น้ำหนักรวม = ผลรวม S+P ซึ่งล็อกแล้วเมื่ออนุมัติ
+                   ฟอร์ม "การเปลี่ยนแปลงคำสั่งซื้อ" เป็นคนปรับ netqty ตามส่วนต่าง — กันฟอร์มที่เปิดค้างไว้เขียนค่าเก่าทับ */
+                unset($data['netqty']);
             }
         }
 
@@ -1467,12 +1486,20 @@ class OrderController extends Controller
      * แถวที่มี Runno = แก้ไข · แถวใหม่ = เพิ่ม · แถวที่หายไปจากฟอร์ม = ลบ
      * (คง Runno เดิมไว้ ไม่ลบทั้งใบแล้วใส่ใหม่ เพราะ Runno เป็นเลขอ้างอิงของระบบเดิม)
      */
-    private function syncItems(string $orderno, array $items): void
+    private function syncItems(string $orderno, array $items, bool $approved = false): void
     {
         /* รายการที่มีประวัติการเปลี่ยนแปลงแล้ว (20/10/2569) — น้ำหนัก/กำหนดส่งต้องเปลี่ยนผ่านฟอร์ม
            "การเปลี่ยนแปลงคำสั่งซื้อ" เท่านั้น จึงไม่เขียนทับด้วยค่าจากฟอร์มนี้ (อาจเป็นค่าเก่าที่ค้างบนจอ)
            และไม่ลบทิ้ง แม้จะหายไปจากฟอร์ม (เช่น แถวที่เพิ่งแยกออกมาหลังเปิดฟอร์มนี้ค้างไว้) */
         $locked = OrderChangeController::lockedRunnos($orderno);
+
+        /* 18/12/2569 (ตามที่ผู้ใช้สั่ง): ใบอนุมัติแล้ว = แบ่ง Lot ได้
+           แถวที่ส่งลูกค้าแล้วล็อกเพิ่ม (S/P + ห้ามลบ) · กำหนดส่งของแถวเดิมไม่เขียนทับทุกแถว
+           เพิ่มแถวใหม่ / แก้ S/P / ลบแถวอื่นได้ — น้ำหนักรวมเท่าเดิม ตรวจแล้วที่ approvedItemsError() ก่อนเข้าทรานแซกชัน
+           ยกเลิกอนุมัติ = กลับเป็นร่าง */
+        if ($approved) {
+            $locked = $this->approvedItemState($orderno)['protected'];
+        }
         $keep = $locked;
 
         foreach ($items as $row) {
@@ -1502,6 +1529,9 @@ class OrderController extends Controller
                 if (in_array($runno, $locked, true)) {
                     unset($data['Stock'], $data['Production'], $data['senddate']);
                 }
+                if ($approved) {
+                    unset($data['senddate']);
+                }
                 DB::table('suborder')->where('Orderno', $orderno)->where('Runno', $runno)->update($data);
                 $keep[] = $runno;
             } else {
@@ -1515,6 +1545,97 @@ class OrderController extends Controller
             ->where('Orderno', $orderno)
             ->whereNotIn('Runno', $keep)
             ->delete();
+    }
+
+    /**
+     * รายการของใบที่อนุมัติแล้ว (18/12/2569 — กติกาแบ่ง Lot)
+     *   rows      = แถว suborder ปัจจุบัน (key = Runno)
+     *   protected = Runno ที่ห้ามแก้ S/P และห้ามลบ: มีประวัติการเปลี่ยนแปลง + ส่งลูกค้าแล้ว (DVDate / outno)
+     *   dates     = กำหนดส่ง (Y-m-d) ที่มีอยู่ในใบ — แถวใหม่ต้องใช้วันใดวันหนึ่งในนี้
+     */
+    private function approvedItemState(string $orderno): array
+    {
+        $rows = DB::table('suborder')->where('Orderno', $orderno)->orderBy('Runno')
+            ->get(['Runno', 'Stock', 'Production', 'senddate', 'DVDate', 'outno'])
+            ->keyBy(fn ($r) => (int) $r->Runno);
+
+        $protected = OrderChangeController::lockedRunnos($orderno);
+        foreach ($rows as $runno => $r) {
+            if (!empty($r->DVDate) || trim((string) $r->outno) !== '') {
+                $protected[] = $runno;
+            }
+        }
+
+        $dates = $rows->pluck('senddate')->filter()
+            ->map(fn ($d) => substr((string) $d, 0, 10))->unique()->values()->all();
+
+        return ['rows' => $rows, 'protected' => array_values(array_unique($protected)), 'dates' => $dates];
+    }
+
+    /**
+     * ตรวจรายการที่ส่งมาของใบที่อนุมัติแล้ว — คืนข้อความ error หรือ null
+     * (1) แถวใหม่ต้องใช้กำหนดส่งที่มีอยู่ในใบ (ว่าง = เติมกำหนดส่งแรกของใบให้ — แก้ $items)
+     * (2) ผลรวม S และผลรวม P ทั้งใบต้องเท่าเดิม — แถวที่ล็อกนับค่าจาก DB เพราะ syncItems ไม่เขียนทับ/ไม่ลบ
+     */
+    private function approvedItemsError(string $orderno, array &$items): ?string
+    {
+        $state = $this->approvedItemState($orderno);
+        $rows  = $state['rows'];
+        $prot  = $state['protected'];
+        $fmt   = fn ($v) => number_format((float) $v, 2);
+        $dmy   = fn ($ymd) => Carbon::parse($ymd)->format('d/m/Y');
+
+        $sumS = 0.0;
+        $sumP = 0.0;
+        $seen = [];
+
+        foreach ($items as $i => $row) {
+            $runno = (int) ($row['Runno'] ?? 0);
+
+            if ($runno > 0 && $rows->has($runno)) {
+                $seen[] = $runno;
+                if (in_array($runno, $prot, true)) {
+                    $sumS += (float) $rows[$runno]->Stock;
+                    $sumP += (float) $rows[$runno]->Production;
+                } else {
+                    $sumS += (float) $this->numOrNull($row['Stock'] ?? null);
+                    $sumP += (float) $this->numOrNull($row['Production'] ?? null);
+                }
+                continue;
+            }
+
+            // แถวใหม่
+            $sumS += (float) $this->numOrNull($row['Stock'] ?? null);
+            $sumP += (float) $this->numOrNull($row['Production'] ?? null);
+
+            $ymd = $this->parseDate($row['senddate'] ?? null);
+            if ($ymd === null) {
+                $items[$i]['senddate'] = $state['dates'][0] ?? null;
+            } elseif ($state['dates'] && !in_array($ymd, $state['dates'], true)) {
+                return 'รายการใหม่ (' . trim((string) ($row['Itemno'] ?? '')) . ') มีกำหนดส่ง ' . $dmy($ymd)
+                    . ' ซึ่งไม่มีอยู่ในใบนี้ — ใบที่อนุมัติแล้ว การแบ่งส่งคนละวันต้องทำผ่าน "การเปลี่ยนแปลงคำสั่งซื้อ" (แยกส่ง)';
+            }
+        }
+
+        // แถวที่ล็อกแต่หายไปจากฟอร์ม — syncItems ไม่ลบ จึงยังนับอยู่
+        foreach ($rows as $runno => $r) {
+            if (!in_array($runno, $seen, true) && in_array($runno, $prot, true)) {
+                $sumS += (float) $r->Stock;
+                $sumP += (float) $r->Production;
+            }
+        }
+
+        $dbS = (float) $rows->sum(fn ($r) => (float) $r->Stock);
+        $dbP = (float) $rows->sum(fn ($r) => (float) $r->Production);
+
+        if (abs($sumS - $dbS) > 0.005 || abs($sumP - $dbP) > 0.005) {
+            return 'ใบนี้อนุมัติแล้ว — แบ่ง Lot ได้แต่น้ำหนักรวมต้องเท่าเดิม'
+                . ' (เดิม S ' . $fmt($dbS) . ' / P ' . $fmt($dbP)
+                . ' · ในฟอร์ม S ' . $fmt($sumS) . ' / P ' . $fmt($sumP) . ')'
+                . ' — ถ้าจะเพิ่มหรือลดน้ำหนักรวม ให้ใช้ "การเปลี่ยนแปลงคำสั่งซื้อ" (เปลี่ยนน้ำหนัก)';
+        }
+
+        return null;
     }
 
     /**

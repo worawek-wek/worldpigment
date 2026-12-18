@@ -4,7 +4,7 @@
      ความกว้างคอลัมน์ 3/3/2/3/1 ต้องตรงกับหัวคอลัมน์ใน planning-item-form --}}
 @php
     $locked   = $locked ?? false;
-    $grades   = (array) config('planning.packing_grades', []);
+    $grades   = \App\Models\PlanningPacking::grades();
     $curGrade = $row->warehouse_grade ?? '';
     $dtView   = $row && $row->warehouse_datetime ? \Carbon\Carbon::parse($row->warehouse_datetime)->format('d/m/Y H:i') : '';
     $dtValue  = $row && $row->warehouse_datetime ? \Carbon\Carbon::parse($row->warehouse_datetime)->format('Y-m-d H:i') : '';

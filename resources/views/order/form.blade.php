@@ -365,8 +365,22 @@
     <div class="of-sec of-sec-plain mt-3">
         <div class="of-sec-title d-flex justify-content-between align-items-center">
             <span><i class="ti ti-list-details"></i>รายการในใบสั่งซื้อ</span>
-            <button type="button" class="btn btn-sm btn-label-warning" onclick="addOrderItem()">
+            <button type="button" id="o_btn_add_item" class="btn btn-sm btn-label-warning" onclick="addOrderItem()">
                 <i class="ti ti-plus me-1"></i>เพิ่มแถว
+            </button>
+        </div>
+
+        {{-- ใบอนุมัติแล้ว (18/12/2569 ตามที่ผู้ใช้สั่ง — กติกาแบ่ง Lot) — แบ่ง Lot ในตารางได้ (น้ำหนักรวมเท่าเดิม)
+             เปลี่ยนกำหนดส่ง / แบ่งส่งต่างวัน / เปลี่ยนน้ำหนักรวม ผ่านฟอร์ม "การเปลี่ยนแปลงคำสั่งซื้อ" (มีประวัติ)
+             แสดง/ซ่อนด้วย setOrderItemsLocked() --}}
+        <div class="alert alert-warning d-none d-flex justify-content-between align-items-center gap-2 py-2 mb-2" id="o_items_locked">
+            <span class="small">
+                <i class="ti ti-lock me-1"></i>ใบนี้อนุมัติแล้ว — แบ่ง Lot ในตารางนี้ได้ แต่น้ำหนักรวมต้องเท่าเดิม
+                (<b id="o_items_locked_total"></b>)<br>
+                เปลี่ยนกำหนดส่ง แบ่งส่งคนละวัน หรือเปลี่ยนน้ำหนักรวม ให้ใช้ปุ่มนี้ (ระบบเก็บประวัติ)
+            </span>
+            <button type="button" class="btn btn-sm btn-warning text-nowrap" onclick="orderChangeFromForm()">
+                <i class="ti ti-calendar-time me-1"></i>เปลี่ยนแปลงคำสั่งซื้อ
             </button>
         </div>
 

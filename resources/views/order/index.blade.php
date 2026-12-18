@@ -1502,6 +1502,7 @@
         // ผู้บันทึก = พนักงานที่ล็อกอินอยู่
         $('#o_Emp').val('{{ $current_emp }}');
         setOrderPriceLocked(false);       // ฟอร์มเปล่า = ยังไม่มีใบให้อนุมัติ
+        setOrderItemsLocked(false);
         fillOrderStatus(null);            // ล้างสถานะ กันค้างจากใบก่อนหน้า
         renderOrderItems([]);
         syncItypeRequired();
@@ -1517,6 +1518,34 @@
     function setOrderPriceLocked(locked){
         $('#o_price').prop('readonly', !!locked).toggleClass('bg-light', !!locked);
         $('#o_price_locked').toggleClass('d-none', !locked);
+    }
+
+    /**
+     * ใบที่อนุมัติแล้ว = กติกาแบ่ง Lot (18/12/2569 ตามที่ผู้ใช้สั่ง)
+     * เพิ่มแถว / แก้ S/P / ลบแถว ได้ แต่น้ำหนักรวม S/P ต้องเท่าเดิม · กำหนดส่งล็อก (send_locked จาก server)
+     * แถวที่มีประวัติการเปลี่ยนแปลง / ส่งลูกค้าแล้ว ล็อก S/P + ห้ามลบ (locked จาก server)
+     * ตรงนี้ล็อกน้ำหนักรวม + แสดงแถบพร้อมน้ำหนักรวมที่ต้องคงไว้ + ปุ่มเปิดฟอร์มเปลี่ยนแปลง
+     * (ด่านจริงอยู่ที่ OrderController::approvedItemsError / syncItems / headerPayload)
+     */
+    var orderItemsApproved = false;
+    function setOrderItemsLocked(locked, items){
+        locked = !!locked;
+        orderItemsApproved = locked;
+        if (locked){
+            var s = 0, p = 0;
+            (items || []).forEach(function(it){ s += Number(it.Stock) || 0; p += Number(it.Production) || 0; });
+            $('#o_items_locked_total').text('S ' + commaFmt(s, 2) + ' / P ' + commaFmt(p, 2));
+        }
+        $('#o_items_locked').toggleClass('d-none', !locked);
+        $('#o_netqty').prop('readonly', locked).toggleClass('bg-light', locked)
+            .attr('title', locked ? 'ใบอนุมัติแล้ว — น้ำหนักรวมปรับตามฟอร์ม "การเปลี่ยนแปลงคำสั่งซื้อ"' : null);
+    }
+
+    // ปุ่มในแถบ "ใบนี้อนุมัติแล้ว" — ปิดฟอร์มใบสั่งซื้อก่อน (modal ซ้อนกันจะปิดยาก) แล้วเปิดฟอร์มเปลี่ยนแปลงของใบนี้
+    function orderChangeFromForm(){
+        var orderno = ($('#o_Orderno').val() || '').trim();
+        if (!orderno) return;
+        $('#orderModal').one('hidden.bs.modal', function(){ orderChangeOpen(orderno); }).modal('hide');
     }
 
     /**
@@ -1593,6 +1622,7 @@
         $('#o_itemno').val(res.itemno || '');
         $('#o_price').val(commaFmt(o.price, 2)).removeData('autofill');
         setOrderPriceLocked(!!o.appv);   // อนุมัติแล้ว = ล็อกช่องราคาขาย
+        setOrderItemsLocked(!!o.appv, res.items);   // อนุมัติแล้ว = กติกาแบ่ง Lot (18/12/2569)
         fillOrderStatus(o.appv_status, o.appvDT);
         fillPriceBox(res.price);
 
@@ -1854,6 +1884,16 @@
                 return '<input type="text" class="form-control form-control-sm oi-date-locked oi-input bg-light" data-f="' + field + '"'
                      + ' readonly title="' + lockNote + '" value="' + esc(fmtDate(val, true)) + '">';
             };
+        } else if (r.send_locked){
+            /* ใบอนุมัติแล้ว (18/12/2569 — กติกาแบ่ง Lot): S/P แก้ได้ (น้ำหนักรวมต้องเท่าเดิม) แต่กำหนดส่งทบทวนล็อก
+               แถวใหม่ได้กำหนดส่งจากแถวสุดท้าย (addOrderItem) — แบ่งส่งคนละวันต้องใช้ "การเปลี่ยนแปลงคำสั่งซื้อ" */
+            var datSendEditable = dat;
+            var sendNote = 'ใบอนุมัติแล้ว — เปลี่ยนกำหนดส่งได้ที่ปุ่ม "เปลี่ยนแปลงคำสั่งซื้อ"';
+            dat = function(field, val){
+                if (field !== 'senddate') return datSendEditable(field, val);
+                return '<input type="text" class="form-control form-control-sm oi-date-locked oi-input bg-light" data-f="' + field + '"'
+                     + ' readonly title="' + sendNote + '" value="' + esc(fmtDate(val, true)) + '">';
+            };
         }
 
         return '<tr>'
@@ -1893,7 +1933,16 @@
     }
 
     function addOrderItem(){
-        var $tr = $(orderItemRow({}));
+        var $last = $('#orderItems tr').last();
+        var $tr = $(orderItemRow({ send_locked: orderItemsApproved }));
+        /* ใบอนุมัติแล้ว = แถวใหม่คือ Lot ถัดไปของสินค้าเดิม (18/12/2569)
+           คัดลอกรหัสสินค้า/รหัส/ชื่อ/กำหนดที่ลูกค้าต้องการ/กำหนดส่ง/หมายเหตุ จากแถวสุดท้าย — S/P/Lot กรอกเอง
+           ตั้งค่าก่อน initRowPickers ให้ flatpickr อ่านค่าเริ่มต้นได้ */
+        if (orderItemsApproved && $last.length){
+            ['Itemno', 'nold', 'prodname', 'custwant', 'senddate', 'Remark'].forEach(function(f){
+                $tr.find('[data-f="' + f + '"]').val($last.find('[data-f="' + f + '"]').val());
+            });
+        }
         $('#orderItems').append($tr);
         initRowPickers($tr);
         renumberOrderItems();

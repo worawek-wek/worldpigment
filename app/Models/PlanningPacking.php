@@ -16,6 +16,18 @@ class PlanningPacking extends Model
 
     protected $guarded = [];
 
+    // ค่าสำรองเมื่ออ่าน config('planning.packing_grades') ไม่ได้ (18/12/2569 — host มี config cache ที่สร้างก่อนมี
+    // config/planning.php ทำให้ dropdown เกรดว่าง) · แก้รายการจริงที่ config/planning.php แล้วเปิด /clc
+    public const DEFAULT_GRADES = ['A', 'B', 'C'];
+
+    /** ตัวเลือกเกรด (ชุดการบรรจุ + การเข้าคลัง) — ใช้ทุกฟอร์มและด่าน validate แทนการอ่าน config ตรง ๆ */
+    public static function grades(): array
+    {
+        $grades = array_values(array_filter((array) config('planning.packing_grades', []), fn ($g) => trim((string) $g) !== ''));
+
+        return $grades ?: self::DEFAULT_GRADES;
+    }
+
     /**
      * บันทึกแถวการบรรจุจากฟอร์มแก้ไข Planning Item แบบเทียบ id (02/11/2569) — เรียกภายในทรานแซกชันของผู้เรียก
      *  - แถวที่มี id = แก้ไขแถวนั้น · ไม่มี id = เพิ่มแถวใหม่ต่อท้าย · แถวว่างทั้งหมด = ข้าม
