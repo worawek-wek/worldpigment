@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Yajra\DataTables\Facades\DataTables;
 use App\Models\Emp;
@@ -60,6 +61,17 @@ class EmpController extends Controller
             $employees->where('emp.dept', $request->dept);
         }
 
+        // กรองสถานะ (18/12/2569): ค่าเริ่มต้น = เฉพาะที่ใช้งานอยู่ (พนักงานที่ "ลบ" = is_active <> 'Y' ถูกซ่อน)
+        // deleted = เฉพาะพนักงานที่ลบ (รวม NULL) · all = ทั้งหมด
+        $status = $request->input('status');
+        if ($status === 'deleted') {
+            $employees->where(function ($q) {
+                $q->where('emp.is_active', '<>', 'Y')->orWhereNull('emp.is_active');
+            });
+        } elseif ($status !== 'all') {
+            $employees->where('emp.is_active', 'Y');
+        }
+
         // กรองตาม role (emp.role_id — ตรงกับ value ของ dropdown)
         if ($request->filled('role_id')) {
             $employees->where('emp.role_id', $request->role_id);
@@ -90,14 +102,22 @@ class EmpController extends Controller
                 if ($emp->is_active === 'Y') {
                     return '<span class="badge bg-label-success">เปิดใช้งาน</span>';
                 }
-                return '<span class="badge bg-label-secondary">ปิดใช้งาน</span>';
+                return '<span class="badge bg-label-danger">ลบแล้ว</span>';
             })
             ->addColumn('btnedit', function ($emp) {
-                return '<button type="button" class="btn btn-sm btn-icon btn-warning btn_edit me-1" data-empno="'.e($emp->empno).'" title="แก้ไข">
+                $edit = '<button type="button" class="btn btn-sm btn-icon btn-warning btn_edit me-1" data-empno="'.e($emp->empno).'" title="แก้ไข">
                             <i class="ti ti-pencil ti-sm"></i>
-                        </button>
-                        <button type="button" class="btn btn-sm btn-icon btn-danger btn_delete" data-empno="'.e($emp->empno).'" title="ลบ">
+                        </button>';
+
+                // ปุ่มลบ = เปลี่ยนสถานะเป็นปิดใช้งาน · พนักงานที่ลบแล้วได้ปุ่มกู้คืนแทน (18/12/2569 ตามที่ผู้ใช้สั่ง)
+                if ($emp->is_active === 'Y') {
+                    return $edit.'<button type="button" class="btn btn-sm btn-icon btn-danger btn_delete" data-empno="'.e($emp->empno).'" title="ลบ">
                             <i class="ti ti-trash ti-sm"></i>
+                        </button>';
+                }
+
+                return $edit.'<button type="button" class="btn btn-sm btn-icon btn-success btn_restore" data-empno="'.e($emp->empno).'" title="กู้คืน">
+                            <i class="ti ti-restore ti-sm"></i>
                         </button>';
             })
             ->rawColumns(['status_badge', 'btnedit'])
@@ -255,6 +275,9 @@ class EmpController extends Controller
 
     public function destroy(Request $request)
     {
+        // "ลบ" = เปลี่ยนสถานะเป็นปิดใช้งาน (is_active = N) ไม่ลบแถวจริง (18/12/2569 ตามที่ผู้ใช้สั่ง)
+        // เพราะรหัสพนักงานถูกอ้างจากแผนผลิต/ใบสั่งซื้อ/ใบเสนอราคา ฯลฯ — ลบแถวแล้วประวัติจะหาชื่อไม่เจอ
+        // พนักงานที่ถูกลบซ่อนจากรายการ (ดูได้จากตัวกรองสถานะ "พนักงานที่ลบ") · login ไม่ได้ (Authenticate + AuthController)
         $employee = Emp::find($request->empno);
 
         if (!$employee) {
@@ -264,11 +287,44 @@ class EmpController extends Controller
             ]);
         }
 
-        $employee->delete();
+        // กันลบบัญชีตัวเอง (ลบแล้วจะถูกเตะออกจากระบบทันที)
+        $me = Auth::guard('emp')->user();
+        if ($me && (string) $me->empno === (string) $employee->empno) {
+            return response()->json([
+                'status'  => 422,
+                'message' => 'ไม่สามารถลบบัญชีของตัวเองได้',
+            ]);
+        }
+
+        $employee->is_active = 'N';
+        $employee->save();
 
         return response()->json([
             'status'  => 200,
-            'message' => 'ลบพนักงานสำเร็จ',
+            'message' => 'ลบพนักงานสำเร็จ (ย้ายไปอยู่ในรายการ "พนักงานที่ลบ" — กู้คืนได้)',
+        ]);
+
+        // โค้ดลบแถวจริงแบบเดิม (ไม่ใช้แล้ว): $employee->delete();
+    }
+
+    // กู้คืนพนักงานที่ถูกลบ = เปิดใช้งาน (is_active = Y) (18/12/2569)
+    public function restore(Request $request)
+    {
+        $employee = Emp::find($request->empno);
+
+        if (!$employee) {
+            return response()->json([
+                'status'  => 404,
+                'message' => 'ไม่พบพนักงานที่ต้องการกู้คืน',
+            ]);
+        }
+
+        $employee->is_active = 'Y';
+        $employee->save();
+
+        return response()->json([
+            'status'  => 200,
+            'message' => 'กู้คืนพนักงานสำเร็จ',
         ]);
     }
 }

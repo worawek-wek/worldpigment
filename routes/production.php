@@ -134,7 +134,8 @@ Route::prefix('production-planning')->group(function () {
     Route::get('/employee/datatable', [EmpController::class, 'datatable'])->name('employee.datatable');
     Route::get('/employee/edit', [EmpController::class, 'edit'])->name('employee.edit');
     Route::post('/employee/store', [EmpController::class, 'store'])->name('employee.store');
-    Route::post('/employee/delete', [EmpController::class, 'destroy'])->name('employee.delete');
+    Route::post('/employee/delete', [EmpController::class, 'destroy'])->name('employee.delete');   // ลบ = is_active N (18/12/2569)
+    Route::post('/employee/restore', [EmpController::class, 'restore'])->name('employee.restore'); // กู้คืน = is_active Y (18/12/2569)
 
     // จัดการสิทธิ์การใช้งาน (Role)
     Route::get('/role', [RoleController::class, 'index'])->name('role.index');

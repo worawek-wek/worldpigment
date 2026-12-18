@@ -338,7 +338,7 @@ class ProductionPlanController extends Controller
      * ออก Excel ผังรายงานวางแผนการผลิต (17 คอลัมน์) จากแถวที่ประกอบด้วย buildReportRows()
      * ใช้ร่วมกับ OrderPlanController::excel() (16/12/2569) · $filePrefix = ชื่อไฟล์ก่อนวันเวลา
      */
-    public function reportExcelResponse($rows, string $title, string $filePrefix)
+    public function reportExcelResponse($rows, string $title, string $filePrefix, string $subtitle = '')
     {
         $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
@@ -354,6 +354,14 @@ class ProductionPlanController extends Controller
         $sheet->mergeCells("A1:{$lastCol}1");
         $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
         $sheet->getStyle('A1')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+
+        // 18/12/2569: เงื่อนไขการค้นหา (ส่งมาจาก Order Plan) — แถว 2 ตัวเล็กสีเทา
+        if ($subtitle !== '') {
+            $sheet->setCellValue('A2', $subtitle);
+            $sheet->mergeCells("A2:{$lastCol}2");
+            $sheet->getStyle('A2')->getFont()->setSize(9)->getColor()->setRGB('555555');
+            $sheet->getStyle('A2')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER)->setWrapText(true);
+        }
 
         // แถวหัวตาราง
         $r = 3;
@@ -443,7 +451,7 @@ class ProductionPlanController extends Controller
      * ออก PDF ผังรายงานวางแผนการผลิต (17 คอลัมน์) จากแถวที่ประกอบด้วย buildReportRows()
      * ใช้ร่วมกับ OrderPlanController::pdf() (16/12/2569)
      */
-    public function reportPdfResponse($rows, string $title, string $fileName)
+    public function reportPdfResponse($rows, string $title, string $fileName, string $subtitle = '')
     {
         // 16/12/2569: 17 คอลัมน์ × หลายร้อยแถว mPDF ใช้หน่วยความจำเกิน 128M (ทดสอบ 363 แถว) — ขยายเฉพาะ request นี้
         ini_set('memory_limit', '512M');
@@ -452,6 +460,7 @@ class ProductionPlanController extends Controller
             'rows'    => $rows,
             'headers' => $this->reportHeaders(),
             'title'   => $title,
+            'subtitle' => $subtitle, // 18/12/2569: เงื่อนไขการค้นหา (ใช้เฉพาะ Order Plan)
         ])->render();
 
         $mpdf = new \Mpdf\Mpdf([

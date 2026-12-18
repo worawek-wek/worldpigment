@@ -45,7 +45,7 @@ class OrderPlanController extends Controller
     {
         $plan = app(ProductionPlanController::class);
 
-        return $plan->reportPdfResponse($plan->buildReportRows($this->reportQuery($plan)), 'รายงานวางแผนผลิต (Sale Order)', 'order-plan.pdf');
+        return $plan->reportPdfResponse($plan->buildReportRows($this->reportQuery($plan)), $this->reportTitle($request), 'order-plan.pdf', $this->reportSubtitle($request));
     }
 
     /** ออก Excel ข้อมูลชุดเดียวกับ pdf() — ผังเดียวกับ /production-planning/planning/excel (16/12/2569) */
@@ -53,7 +53,92 @@ class OrderPlanController extends Controller
     {
         $plan = app(ProductionPlanController::class);
 
-        return $plan->reportExcelResponse($plan->buildReportRows($this->reportQuery($plan)), 'รายงานวางแผนผลิต (Sale Order)', 'order-plan');
+        return $plan->reportExcelResponse($plan->buildReportRows($this->reportQuery($plan)), $this->reportTitle($request), 'order-plan', $this->reportSubtitle($request));
+    }
+
+    /**
+     * หัวรายงาน PDF/Excel (18/12/2569 ตามที่ผู้ใช้สั่ง)
+     * กรอกวันที่บรรจุ = "รายงานบรรจุ วันที่ 17/ธันวาคม/2569" (ปี พ.ศ.) + ช่วงเวลาบรรจุถ้ากรอก
+     * ไม่กรอกวันที่บรรจุ = หัวเดิม "รายงานวางแผนผลิต (Sale Order)"
+     */
+    private function reportTitle(Request $request): string
+    {
+        $raw = trim((string) $request->input('packing_date'));
+        if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $raw, $m) || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+            return 'รายงานวางแผนผลิต (Sale Order)';
+        }
+
+        $title = 'รายงานบรรจุ วันที่ '.(int) $m[3].'/'.\App\Models\Holiday::MONTHS_FULL[(int) $m[2]].'/'.((int) $m[1] + 543);
+
+        // (เวลาบรรจุมีผลเฉพาะตอนกรอกวันที่บรรจุ — ตรงกับ dataQuery())
+
+        $from = trim((string) $request->input('packing_time_start'));
+        $to   = trim((string) $request->input('packing_time_end'));
+        if ($from !== '' || $to !== '') {
+            $title .= ' เวลา '.($from !== '' ? $from : '00:00').' - '.($to !== '' ? $to : '23:59').' น.';
+        }
+
+        return $title;
+    }
+
+    /**
+     * บรรทัดเงื่อนไขการค้นหาใต้หัวรายงาน PDF/Excel (18/12/2569 ตามที่ผู้ใช้สั่ง)
+     * แสดงเฉพาะเงื่อนไขที่เลือกจริง คั่นด้วย " · " — วันที่/เวลาบรรจุอยู่ในหัวรายงานแล้วจึงไม่ซ้ำ
+     * ตีความค่าเหมือน ProductionPlanController::dataQuery() (end_job ค่าเริ่มต้น N · date_field whitelist)
+     */
+    private function reportSubtitle(Request $request): string
+    {
+        $parts = [];
+
+        $search = trim((string) $request->input('search'));
+        if ($search !== '') {
+            $parts[] = 'ค้นหา: "'.$search.'"';
+        }
+
+        $endJob = $request->input('end_job', 'N');
+        $endJob = in_array($endJob, ['all', 'Y', 'N'], true) ? $endJob : 'N';
+        $parts[] = 'สถานะปิดงาน: '.['all' => 'ทั้งหมด', 'Y' => 'ปิดงานแล้ว', 'N' => 'ยังไม่ปิดงาน'][$endJob];
+
+        $company = trim((string) $request->input('company'));
+        if ($company !== '') {
+            $parts[] = 'แผนก: '.$company;
+        }
+
+        $status = trim((string) $request->input('planning_status'));
+        if ($status !== '') {
+            $parts[] = 'สถานะ: '.$status;
+        }
+
+        $shift = trim((string) $request->input('work_shift'));
+        if ($shift === '__none') {
+            $parts[] = 'กะ: ยังไม่ระบุกะ';
+        } elseif (str_starts_with($shift, '__group:')) {
+            $group = substr($shift, strlen('__group:'));
+            $parts[] = 'กะ: '.(\App\Models\WorkShift::GROUPS[$group] ?? $group).' (ทั้งกลุ่ม)';
+        } elseif ($shift !== '') {
+            $parts[] = 'กะ: '.$shift;
+        }
+
+        $from = $this->thaiShortDate($request->input('date_start'));
+        $to   = $this->thaiShortDate($request->input('date_end'));
+        if ($from || $to) {
+            $field = $request->input('date_field');
+            $label = ['inplan' => 'Inplan', 'custwant' => 'Custwant', 'senddate' => 'SendDate'][$field] ?? 'Inplan';
+            $range = $from && $to ? $from.' - '.$to : ($from ? 'ตั้งแต่ '.$from : 'ถึง '.$to);
+            $parts[] = 'วันที่ '.$label.': '.$range;
+        }
+
+        return implode('  ·  ', $parts);
+    }
+
+    /** 'Y-m-d' → 'd/m/พ.ศ.' (ค่าผิดรูปแบบ = null — dataQuery() ก็ไม่กรอง) */
+    private function thaiShortDate($value): ?string
+    {
+        if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', trim((string) $value), $m) || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+            return null;
+        }
+
+        return $m[3].'/'.$m[2].'/'.((int) $m[1] + 543);
     }
 
     /** query รายการของรายงาน PDF/Excel — dataQuery() ของหน้าวางแผน + เฉพาะรายการของ Order */

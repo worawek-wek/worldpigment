@@ -49,6 +49,14 @@
                                     @endforeach
                                 </select>
                             </div>
+                            {{-- สถานะ (18/12/2569): ค่าเริ่มต้นซ่อนพนักงานที่ลบ (is_active <> Y) --}}
+                            <div class="col-md-2">
+                                <select id="searchStatus" class="form-select">
+                                    <option value="">พนักงานที่ใช้งานอยู่</option>
+                                    <option value="deleted">พนักงานที่ลบ</option>
+                                    <option value="all">ทั้งหมด</option>
+                                </select>
+                            </div>
                             <div class="col-md-2 ms-auto text-end">
                                 <button type="button" class="btn btn-primary" id="btn_add"
                                     data-bs-target="#employeeModal">
@@ -122,6 +130,7 @@
                     d.search = $('#searchInput').val();
                     d.dept = $('#searchDept').val();
                     d.role_id = $('#searchRole').val();
+                    d.status = $('#searchStatus').val();
                 },
                 error: function(xhr, error, thrown) {
                     console.error('AJAX Error:', error, thrown);
@@ -164,8 +173,8 @@
         oTable.draw();
     });
 
-    // เปลี่ยน role ใน dropdown → ค้นหาใหม่
-    $(document).on('change', '#searchRole', function(e){
+    // เปลี่ยน role / สถานะ ใน dropdown → ค้นหาใหม่
+    $(document).on('change', '#searchRole, #searchStatus', function(e){
         e.preventDefault();
         oTable.draw();
     });
@@ -263,23 +272,26 @@
         });
     });
 
-    // ลบพนักงาน — ยืนยันก่อนลบ
-    $(document).on('click', '.btn_delete', function(e){
+    // ลบพนักงาน = เปลี่ยนสถานะเป็นปิดใช้งาน แล้วซ่อนจากรายการ (18/12/2569) · กู้คืน = เปิดใช้งาน
+    $(document).on('click', '.btn_delete, .btn_restore', function(e){
         e.preventDefault();
         var empno = $(this).data('empno');
+        var isRestore = $(this).hasClass('btn_restore');
 
         Swal.fire({
-            icon: 'warning',
-            title: 'ยืนยันการลบ',
-            text: 'ต้องการลบพนักงานรหัส ' + empno + ' หรือไม่?',
+            icon: isRestore ? 'question' : 'warning',
+            title: isRestore ? 'ยืนยันการกู้คืน' : 'ยืนยันการลบ',
+            html: isRestore
+                ? 'ต้องการกู้คืนพนักงานรหัส ' + $('<div>').text(empno).html() + ' หรือไม่?<br><small>พนักงานจะกลับมาเข้าระบบได้</small>'
+                : 'ต้องการลบพนักงานรหัส ' + $('<div>').text(empno).html() + ' หรือไม่?<br><small>ข้อมูลไม่ถูกลบจริง พนักงานจะเข้าระบบไม่ได้ และดู/กู้คืนได้จากตัวกรอง "พนักงานที่ลบ"</small>',
             showCancelButton: true,
-            confirmButtonText: 'ลบ',
+            confirmButtonText: isRestore ? 'กู้คืน' : 'ลบ',
             cancelButtonText: 'ยกเลิก',
-            confirmButtonColor: '#d33'
+            confirmButtonColor: isRestore ? '#28c76f' : '#d33'
         }).then(function(result){
             if (!result.isConfirmed) return;
             $.ajax({
-                url: "{{ route('employee.delete') }}",
+                url: isRestore ? "{{ route('employee.restore') }}" : "{{ route('employee.delete') }}",
                 method: "POST",
                 dataType: 'json',
                 data: { _token: "{{ csrf_token() }}", empno: empno },

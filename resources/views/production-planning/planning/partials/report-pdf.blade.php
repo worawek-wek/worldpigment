@@ -6,6 +6,7 @@
         * { font-family: 'sarabun', sans-serif; }
         body { font-size: 9px; color: #000; }
         .title { text-align: center; font-size: 14px; font-weight: bold; margin-bottom: 6px; }
+        .subtitle { text-align: center; font-size: 9px; color: #444; margin: -3px 0 6px; }
         table.data { width: 100%; border-collapse: collapse; }
         table.data th, table.data td { border: 1px solid #000; padding: 2px 3px; font-size: 8px; }
         table.data th { background-color: #e9ecef; text-align: center; }
@@ -19,6 +20,10 @@
 <body>
     {{-- 16/12/2569: หัวรายงานส่งมาจาก controller (หน้าแผนการผลิต Order ใช้ผังเดียวกัน) --}}
     <div class="title">{{ $title ?? 'รายงานวางแผนการผลิต' }}</div>
+    {{-- 18/12/2569: เงื่อนไขการค้นหาที่เลือก (ส่งมาจาก Order Plan) — ตัวเล็กใต้หัวรายงาน --}}
+    @if (!empty($subtitle))
+        <div class="subtitle">เงื่อนไข: {{ $subtitle }}</div>
+    @endif
 
     <table class="data">
         <thead>
