@@ -4,8 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ColorRate;
 use App\Models\ColorRateHistory;
-use App\Models\Emp;
-use App\Services\AccessControl;
+use App\Services\ColorRateService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Yajra\DataTables\Facades\DataTables;
@@ -138,14 +137,6 @@ class ColorRateController extends Controller
         $original = trim((string) $request->input('id'));       // '' = เพิ่มใหม่
         $colorno  = trim((string) $request->input('colorno'));
 
-        // เพิ่มใหม่ — กันรหัสซ้ำเอง (colorno เป็น PK, insert ซ้ำจะได้ SQL error ดิบ ๆ)
-        if ($original === '' && ColorRate::where('colorno', $colorno)->exists()) {
-            return response()->json([
-                'status'  => 422,
-                'message' => 'รหัสสินค้า '.$colorno.' มีอยู่ในตารางกลุ่มราคาแล้ว',
-            ]);
-        }
-
         $data = [
             'rate_A' => $this->numOrNull($request->input('rate_A')),
             'rate_B' => $this->numOrNull($request->input('rate_B')),
@@ -154,23 +145,17 @@ class ColorRateController extends Controller
             'RDate'  => $this->parseDate($request->input('RDate')) ?? now()->startOfDay(),
         ];
 
-        if ($original === '') {
-            $item = ColorRate::create(['colorno' => $colorno] + $data);
-            $this->logHistory('create', $colorno, null, $item);
-        } else {
-            // แก้ไข — ยึด colorno เดิมเสมอ (ช่องบนฟอร์มเป็น readonly อยู่แล้ว)
-            $item = ColorRate::find($original);
-            if (!$item) {
-                return response()->json(['status' => 404, 'message' => 'ไม่พบรหัสสินค้า '.$original]);
-            }
-            $before = clone $item;   // ค่าก่อนแก้ — เก็บลงประวัติ
-            $item->forceFill($data)->save();
-            $this->logHistory('update', $original, $before, $item);
-        }
+        // เขียนราคา + ประวัติผ่าน ColorRateService (ใช้ร่วมกับฟอร์ม MK ขออนุมัติราคาพิเศษ, 21/12/2569)
+        // แก้ไข = ยึด colorno เดิมเสมอ (ช่องบนฟอร์มเป็น readonly อยู่แล้ว)
+        [$status, $message] = ColorRateService::save(
+            $original === '' ? $colorno : $original,
+            $original === '',
+            $data
+        );
 
         return response()->json([
-            'status'  => 200,
-            'message' => $original === '' ? 'เพิ่มข้อมูลสำเร็จ' : 'แก้ไขข้อมูลสำเร็จ',
+            'status'  => $status,
+            'message' => $message,
         ]);
     }
 
@@ -185,7 +170,7 @@ class ColorRateController extends Controller
             ]);
         }
 
-        $this->logHistory('delete', $item->colorno, $item, null);
+        ColorRateService::logHistory('delete', $item->colorno, $item, null);
         $item->delete();
 
         return response()->json([
@@ -262,52 +247,6 @@ class ColorRateController extends Controller
     }
 
     // ─────────── ตัวช่วย ───────────
-
-    /**
-     * บันทึกประวัติ 1 แถว — $before / $after เป็น ColorRate (null = ไม่มี: เพิ่มใหม่ไม่มี before, ลบไม่มี after)
-     * แก้ไขแต่ค่าไม่เปลี่ยนเลย = ไม่บันทึก (กันประวัติรกจากการกดบันทึกเฉย ๆ)
-     * ⚠ zcolorrate เป็น MyISAM ⇒ ไม่มีทรานแซกชันครอบ ถ้าบันทึกประวัติพังหลังเขียนราคาแล้ว ราคาไม่ถูกย้อน
-     */
-    private function logHistory(string $action, string $colorno, ?ColorRate $before, ?ColorRate $after): void
-    {
-        $pick = function (?ColorRate $r, string $prefix) {
-            return [
-                $prefix.'rate_A' => $r ? $this->numOrNull($r->rate_A) : null,
-                $prefix.'rate_B' => $r ? $this->numOrNull($r->rate_B) : null,
-                $prefix.'rate_C' => $r ? $this->numOrNull($r->rate_C) : null,
-                $prefix.'RDate'  => ($r && $r->RDate) ? date('Y-m-d H:i:s', strtotime($r->RDate)) : null,
-            ];
-        };
-
-        $old = $pick($before, 'old_');
-        $new = $pick($after, 'new_');
-
-        if ($action === 'update' && array_values($old) === array_values($new)) {
-            return;
-        }
-
-        // ผู้ทำ — ระบบมีบัญชี 2 แบบ (emp = พนักงาน, user = admin) · เก็บชื่อ ณ ตอนนั้นไว้ด้วย
-        $account = AccessControl::currentAccount();
-        $byType = $by = $byName = null;
-        if ($account instanceof Emp) {
-            $byType = 'emp';
-            $by     = $account->empno;
-            $byName = trim($account->empname.' '.$account->empsur) ?: $account->empno;
-        } elseif ($account) {
-            $byType = 'user';
-            $by     = (string) $account->id;
-            $byName = $account->name;
-        }
-
-        ColorRateHistory::create([
-            'colorno'         => $colorno,
-            'action'          => $action,
-            'changed_by_type' => $byType,
-            'changed_by'      => $by,
-            'changed_by_name' => $byName !== null ? mb_substr($byName, 0, 150) : null,
-            'changed_at'      => now(),
-        ] + $old + $new);
-    }
 
     /** จัดรูปแบบเงินสำหรับแสดงในตาราง (ว่าง = ขีด) */
     private function money($v): string

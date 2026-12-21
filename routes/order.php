@@ -77,6 +77,8 @@ Route::prefix('order')->group(function () {
         Route::get('/md-state', [PriceApprovalController::class, 'mdState'])->name('order.approval.md_state');
         Route::post('/unlock',  [PriceApprovalController::class, 'unlock'])->name('order.approval.unlock');
         Route::post('/lock',    [PriceApprovalController::class, 'lock'])->name('order.approval.lock');
+        // เพิ่ม/แก้ไขกลุ่มราคา (zcolorrate) จากฟอร์ม — เฉพาะโหมดอนุมัติ · เก็บประวัติร่วมกับเมนูจัดการกลุ่มราคา (21/12/2569)
+        Route::post('/color-rate', [PriceApprovalController::class, 'saveColorRate'])->name('order.approval.color_rate');
 
         Route::post('/save',   [PriceApprovalController::class, 'save'])->name('order.approval.save');
         Route::post('/delete', [PriceApprovalController::class, 'destroy'])->name('order.approval.delete');

@@ -3066,6 +3066,101 @@
         $('#a_Appv').closest('.form-check')
             .attr('title', unlocked ? '' : 'ต้องกรอกรหัสเพื่อเข้าสู่โหมดอนุมัติก่อน');
         syncApprovalEditable();   // ช่องความเห็นผู้บริหาร (MGTrem) ขึ้นกับโหมดอนุมัติด้วย
+        syncApvColorRateBtn();    // ปุ่มเพิ่ม/แก้ไขกลุ่มราคา — เฉพาะโหมดอนุมัติ
+    }
+
+    // ── เพิ่ม/แก้ไขกลุ่มราคา (zcolorrate) จากฟอร์ม — เฉพาะโหมดอนุมัติ (21/12/2569 ตามที่ผู้ใช้สั่ง) ──
+    // เขียนผ่าน POST price-approval/color-rate → ColorRateService (ประวัติร่วมกับเมนู "จัดการกลุ่มราคา")
+    // server ตรวจ session โหมดอนุมัติซ้ำเสมอ · ลบจากที่นี่ไม่ได้ (ลบที่เมนูจัดการกลุ่มราคา)
+    var apvColorRate = null;   // แถว zcolorrate ของเบอร์ที่เลือก (null = ไม่มีกลุ่มราคา)
+
+    function syncApvColorRateBtn(){
+        var itemno = $('#a_itemno').val() || '';
+        var show = apvMdUnlocked && itemno !== '';
+        $('#btnApvColorRate').toggleClass('d-none', !show);
+        $('#btnApvColorRateText').text(apvColorRate ? 'แก้ไขกลุ่มราคา' : 'เพิ่มกลุ่มราคา');
+        $('#btnApvColorRate i').attr('class', (apvColorRate ? 'ti ti-pencil' : 'ti ti-plus') + ' me-1');
+    }
+
+    function approvalColorRateEdit(){
+        var itemno = $('#a_itemno').val() || '';
+        if (!itemno) return;
+        var cr = apvColorRate || {};
+        var isNew = !apvColorRate;
+        var groups = ['A', 'B', 'C'];
+        var caps = {A: '1,000 kg. up', B: '500 kg. up', C: 'under 500 kg.'};
+
+        var rows = groups.map(function(g){
+            var v = cr['rate_' + g];
+            return '<div class="row g-2 align-items-center mb-2">'
+                 + '<label class="col-5 text-end small mb-0" for="cr_rate_' + g + '">กลุ่ม ' + g
+                 + ' <span class="text-muted">(' + caps[g] + ')</span></label>'
+                 + '<div class="col-7"><input type="text" inputmode="decimal" class="form-control form-control-sm text-end js-comma"'
+                 + ' id="cr_rate_' + g + '" value="' + ((v === null || v === undefined || v === '') ? '' : escHtml(commaFmt(v, 2))) + '"></div>'
+                 + '</div>';
+        }).join('');
+        var rdate = cr.RDate ? fmtDate(String(cr.RDate).substring(0, 10), true) : '';
+
+        Swal.fire({
+            title: (isNew ? 'เพิ่ม' : 'แก้ไข') + 'กลุ่มราคา',
+            html: '<div class="text-start">'
+                + '<div class="mb-3">รหัสสินค้า <strong>' + escHtml(itemno) + '</strong>'
+                + (isNew ? ' <span class="badge bg-label-warning">ยังไม่มีกลุ่มราคา</span>' : '') + '</div>'
+                + rows
+                + '<div class="row g-2 align-items-center mb-2">'
+                + '<label class="col-5 text-end small mb-0" for="cr_rdate">วันที่ปรับราคา</label>'
+                + '<div class="col-7"><input type="text" class="form-control form-control-sm" id="cr_rdate" value="' + escHtml(rdate) + '"></div>'
+                + '</div>'
+                + '<div class="small text-muted mt-2">ไม่กรอกวันที่ = วันนี้ · ราคากลุ่มใช้เป็นราคาขั้นต่ำของด่านราคาในใบสั่งซื้อทันที'
+                + ' · บันทึกประวัติร่วมกับเมนู "จัดการกลุ่มราคา"</div>'
+                + '</div>',
+            showCancelButton: true,
+            confirmButtonText: 'บันทึก',
+            cancelButtonText: 'ยกเลิก',
+            focusConfirm: false,
+            target: document.getElementById('approvalModal') || 'body',
+            heightAuto: false,
+            didOpen: function(){
+                if (typeof flatpickr === 'function'){
+                    flatpickr('#cr_rdate', {dateFormat: 'd/m/Y', allowInput: true,
+                        appendTo: document.querySelector('.swal2-container') || undefined});
+                }
+                $('#cr_rate_A').trigger('focus');
+            },
+            preConfirm: function(){
+                var payload = {
+                    _token: '{{ csrf_token() }}',
+                    itemno: itemno,
+                    rate_A: numOf($('#cr_rate_A').val()),
+                    rate_B: numOf($('#cr_rate_B').val()),
+                    rate_C: numOf($('#cr_rate_C').val()),
+                    RDate:  ($('#cr_rdate').val() || '').trim()
+                };
+                ['rate_A', 'rate_B', 'rate_C'].forEach(function(k){ if (payload[k] === null) payload[k] = ''; });
+                if (payload.rate_A === '' && payload.rate_B === '' && payload.rate_C === ''){
+                    Swal.showValidationMessage('กรุณากรอกราคาอย่างน้อย 1 กลุ่ม');
+                    return false;
+                }
+                return $.post(APPROVAL_URL + '/color-rate', payload)
+                    .then(function(res){ return res; }, function(xhr){
+                        var j = xhr.responseJSON || {};
+                        if (j.md_locked) setApprovalMdMode(false);
+                        Swal.showValidationMessage(j.message || 'บันทึกไม่สำเร็จ');
+                        return false;
+                    });
+            }
+        }).then(function(result){
+            if (!result.isConfirmed || !result.value || !result.value.status) return;
+            var c = result.value.color_rate || null;
+            // ผู้ใช้อาจเปลี่ยนเบอร์ระหว่างรอ — อัปเดตป้ายเฉพาะเมื่อยังเป็นเบอร์เดิม
+            if (($('#a_itemno').val() || '') === itemno && c){
+                apvColorRate = c;
+                setApprovalGroupPrices(c.rate_A, c.rate_B, c.rate_C);
+                syncApvColorRateBtn();
+            }
+            Swal.fire({icon: 'success', title: result.value.message, timer: 1600, showConfirmButton: false,
+                target: document.getElementById('approvalModal') || 'body', heightAuto: false});
+        });
     }
 
     function approvalUnlock(){
@@ -3258,6 +3353,8 @@
         setFp('a_validto', defaultValidToYmd());   // ค่าเริ่มต้น "อนุมัติราคาถึง" = วันทำการถัดไป
         apvValidToTouched = false;
         setApprovalGroupPrices(null, null, null);  // <span> ไม่ถูกล้างด้วย selector input ด้านบน
+        apvColorRate = null;
+        syncApvColorRateBtn();
         highlightPriceGroup();
         syncApprovalEditable();
         renderApprovalReqState(null);
@@ -3419,6 +3516,8 @@
         // ป้ายกลุ่ม A/B/C = ราคาของกลุ่มราคา (zcolorrate) เท่านั้น — รหัสที่ไม่มีในตาราง = ขีด (26/09/2569)
         var cr = res.color_rate || {};
         setApprovalGroupPrices(cr.rate_A, cr.rate_B, cr.rate_C);
+        apvColorRate = res.color_rate || null;   // ปุ่มเพิ่ม/แก้ไขกลุ่มราคา (21/12/2569)
+        syncApvColorRateBtn();
 
         // ลบได้เฉพาะใบที่มีอยู่จริง
         $('#btnApprovalDelete').prop('disabled', !r.ReqDate);

@@ -71,7 +71,7 @@ worldpigment/
 │   ├── Console/Commands/        # ImportMmttPlanning — artisan planning:import-mmtt (07/12/2569)
 │   ├── Models/
 │   ├── Models/PlanningSenddateLog # ประวัติเปลี่ยน senddate + หมายเหตุ tb_planning_senddate_log (16/12/2569)
-│   └── Services/                # AccessService, ProductPriceService (04/08/2569), HolidayService (01/09/2569 · workingDayOnOrBefore 13/11/2569), MmttMigrationService (07/12/2569)
+│   └── Services/                # ColorRateService (21/12/2569) · AccessService, ProductPriceService (04/08/2569), HolidayService (01/09/2569 · workingDayOnOrBefore 13/11/2569), MmttMigrationService (07/12/2569)
 │   ├── Support/                 # LegacyCharset — join ข้าม charset utf8mb4 → utf8mb3 ให้ใช้ index (10/12/2569)
 ├── config/
 │   ├── menu.php                 # โครงสร้างเมนู
@@ -664,6 +664,7 @@ Auth เป็นแบบ session-based; middleware `loggedin` (`app/Http/Middl
 - **แต่ละป้ายโชว์ "ราคาของกลุ่มนั้น" บรรทัดล่างด้วย (19/09/2569 ตามที่ผู้ใช้สั่ง)** — โครงป้ายเปลี่ยนจาก `<div>` ข้อความล้วน เป็น 2 `<span>`: `.pa-gitem-cap` (ข้อความเกณฑ์เดิม) + **`.pa-gitem-price` (`#a_gprice1/2/3`)**
   - **A = ราคาขาย 1 · B = ราคาขาย 2 · C = ราคาขาย 3** — ตัวเลข**ชุดเดียวกับช่องราคา 3 ช่อง**ด้านบน ไม่ได้ยิง endpoint เพิ่ม
   - 🔴 **เปลี่ยนแล้ว 26/09/2569: ป้ายโชว์ `zcolorrate.rate_A` / `rate_B` / `rate_C` อย่างเดียว — รหัสที่ไม่มีในกลุ่มราคา = ขีด `—`** (ผู้ใช้แจ้งว่าป้ายไม่ตรงกับเมนู "ดูกลุ่มราคา" และรหัสที่ไม่มีกลุ่มราคาไม่ควรมีตัวเลข) ⇒ ข้อความ "A = ราคาขาย 1 …" ด้านบนใช้ไม่ได้แล้ว · `PriceApprovalController::data()` แนบ key **`color_rate`** (null เมื่อไม่มีในตาราง) → `fillApprovalForm()` เรียก `setApprovalGroupPrices()` · `fillApprovalPrices()` **เลิกเรียก** `setApprovalGroupPrices()` แล้ว · **ช่องราคา 3 ช่องด้านบนยังเป็นราคาขาย 1/2/3 เหมือนเดิม** (แก้เฉพาะป้าย)
+  - 🟢 **ปุ่ม "เพิ่มกลุ่มราคา" / "แก้ไขกลุ่มราคา" ต่อท้ายป้าย A/B/C — เฉพาะโหมดอนุมัติ (21/12/2569 ตามที่ผู้ใช้สั่ง):** `#btnApvColorRate` ใน `price-approval.blade.php` · โผล่เมื่ออยู่ในโหมดอนุมัติ + เลือกรหัสสินค้าแล้ว (`syncApvColorRateBtn()` — เรียกจาก `setApprovalMdMode()` / `fillApprovalForm()` / `clearApprovalForm()`) · ไม่มีกลุ่มราคา = "เพิ่ม" · มีแล้ว = "แก้ไข" · กด → Swal (ราคา A/B/C + วันที่ปรับราคา, `approvalColorRateEdit()`) → `POST order/price-approval/color-rate` (`order.approval.color_rate` → `PriceApprovalController::saveColorRate()`) · server ตรวจ session โหมดอนุมัติซ้ำ (422 + `md_locked`) · ต้องกรอกอย่างน้อย 1 กลุ่ม · รหัสยาวเกิน 12 ตัว (`zcolorrate.colorno`) = 422 · ไม่กรอกวันที่ = วันนี้ · route อยู่ใต้ `order.*` ⇒ ไม่ต้องติ๊กเมนู "จัดการกลุ่มราคา" · **ลบจากที่นี่ไม่ได้** · `data()` คืน `color_rate.RDate` เพิ่ม · ⚠ มีผลกับด่านราคาในใบสั่งซื้อทันที · ⚠ ประวัติบันทึกบัญชีที่ล็อกอิน (รหัสโหมดอนุมัติเป็นรหัสร่วม — ไม่รู้ว่าผู้บริหารคนไหน) · ทดสอบด่าน 422 ผ่าน controller + ตรรกะบันทึก/ประวัติบน SQLite แล้ว · ⚠ ยังไม่ได้บันทึกจริงบน DB และยังไม่ได้กดในเบราว์เซอร์
   - เติมด้วย **`setApprovalGroupPrices(p1, p2, p3)`** ใน `order/index.blade.php` เรียก 3 ที่: `fillApprovalPrices()` **ขาคำนวณได้** (`p.price_1/2/3` จาก `ProductPriceService`) · **ขาคำนวณไม่ได้** (`req.price1/2/3` = สำเนาราคาที่บันทึกไว้ใน `appvreq` — ให้ตรงกับช่องราคาที่โชว์ค่าเดิมแทน) · `clearApprovalForm()` (ล้างเป็น `—`)
   - ⚠ **ต้องล้างเองใน `clearApprovalForm()`** เพราะป้ายเป็น `<span>` ไม่ใช่ `<input>` จึงไม่โดน selector `#approvalModal input[type="text"]` ที่ล้างช่องอื่น ๆ
   - ไม่มีค่า = ขีด `—` (ไม่ปล่อยว่าง ป้ายจะได้ไม่เตี้ยลงสลับไปมา) · กลุ่มที่ถูกเน้น (`.pa-active`) ราคาเปลี่ยนเป็นสีน้ำเงินตาม
@@ -1550,7 +1551,7 @@ Auth เป็นแบบ session-based; middleware `loggedin` (`app/Http/Middl
 
 **ประวัติการแก้ไข (History) — 15/10/2569 ตามที่ผู้ใช้สั่ง:** ตารางใหม่ **`tb_color_rate_history`** (InnoDB, migration `2026_10_15_110000_create_tb_color_rate_history_table` — idempotent, **รันแล้ว**) + Model `ColorRateHistory` (`ACTIONS` = ป้าย/สี badge)
 - 1 แถว = 1 ครั้งที่ **เพิ่ม / แก้ไข / ลบ** — เก็บ `old_rate_A/B/C` + `old_RDate` (ค่าก่อน) · `new_*` (ค่าหลัง) · ผู้ทำ `changed_by_type` (`emp`/`user`) + `changed_by` (empno / users.id) + **`changed_by_name` (ชื่อ ณ ตอนนั้น)** · `changed_at`
-- เขียนจาก `ColorRateController::logHistory()` ที่ท้าย `store()` (create/update) และ**ก่อน** `delete()` ใน `destroy()` · **แก้ไขแต่ค่าไม่เปลี่ยนเลย = ไม่บันทึก**
+- เขียนจาก **`App\Services\ColorRateService`** (`save()` + `logHistory()` — ย้ายออกจาก controller 21/12/2569 ให้ใช้ร่วมกับฟอร์ม MK ขออนุมัติราคาพิเศษ) ที่ท้าย `store()` (create/update) และ**ก่อน** `delete()` ใน `destroy()` · **แก้ไขแต่ค่าไม่เปลี่ยนเลย = ไม่บันทึก** · แก้มาจากฟอร์ม MK = `changed_by_name` ต่อท้าย "(จากฟอร์ม MK ขออนุมัติราคาพิเศษ)"
 - ดูได้ 2 ทาง → `GET color-rate/history` (`colorrate.history`, คืน HTML partial `color-rate/history-table`): **ปุ่ม `.btn_history` ในแถว** = เฉพาะรหัสนั้น · **ปุ่ม "ประวัติการแก้ไข" บนหัวหน้า** = ทุกรหัส (รวมรหัสที่ถูกลบไปแล้ว) + ช่องค้นหารหัส · จำกัด 500 แถวล่าสุด (`HISTORY_LIMIT`) · ช่องที่เปลี่ยนแสดง "เดิม → ใหม่"
 - ⚠ ไม่ผูก FK กับ `zcolorrate` (ตั้งใจ — รหัสที่ลบแล้วยังดูประวัติได้) · `zcolorrate` เป็น MyISAM จึงไม่มีทรานแซกชันครอบการเขียนราคา+ประวัติ · ข้อมูลก่อน 15/10/2569 ไม่มีประวัติ · แก้ `zcolorrate` ตรงใน DB จะไม่ถูกบันทึก
 

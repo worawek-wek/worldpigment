@@ -201,9 +201,10 @@ class PriceApprovalController extends Controller
             'groups'   => self::PRICE_GROUPS,
             // ราคาของกลุ่มราคา A/B/C จาก zcolorrate (26/09/2569) — ป้ายกลุ่มใต้ช่องจำนวนสั่งซื้อใช้ค่านี้
             // ถ้ารหัสไม่มีในตาราง = null → ป้ายกลับไปใช้ราคาขาย 1/2/3 ตามเดิม
+            // RDate ใช้เติมกล่องเพิ่ม/แก้ไขกลุ่มราคาในโหมดอนุมัติ (21/12/2569)
             'color_rate' => $itemno === '' ? null : DB::table('zcolorrate')
                 ->where('colorno', $itemno)
-                ->first(['rate_A', 'rate_B', 'rate_C']),
+                ->first(['rate_A', 'rate_B', 'rate_C', 'RDate']),
             'uprice'   => $uprice,
             // ตารางล่าง — ราคาที่ยืนไว้ของเบอร์ที่เลือก
             'rows'     => $this->zcustRows($custno, $itemno),
@@ -637,6 +638,86 @@ class PriceApprovalController extends Controller
         session()->forget(self::MD_SESSION_KEY);
 
         return response()->json(['status' => true, 'message' => 'ออกจากโหมดอนุมัติแล้ว']);
+    }
+
+    /**
+     * POST — เพิ่ม / แก้ไขกลุ่มราคา (zcolorrate) ของรหัสสินค้าที่เลือกบนฟอร์ม (21/12/2569)
+     *
+     * ปุ่มบนฟอร์มขึ้นเฉพาะโหมดอนุมัติ — server ตรวจ session โหมดอนุมัติซ้ำเสมอ (422 + md_locked)
+     * route อยู่ใต้ order.* จึงใช้สิทธิ์เมนู Order ไม่ต้องติ๊กเมนู "จัดการกลุ่มราคา"
+     * เขียนราคา + ประวัติผ่าน ColorRateService ตัวเดียวกับเมนูจัดการกลุ่มราคา (ลบจากที่นี่ไม่ได้)
+     * ⚠ มีผลกับด่านราคาในใบสั่งซื้อทันที (OrderController::colorRateFloor)
+     */
+    public function saveColorRate(Request $request)
+    {
+        if (!$this->mdUnlocked()) {
+            return response()->json([
+                'status'    => false,
+                'md_locked' => true,
+                'message'   => 'หมดเวลาโหมดอนุมัติแล้ว — กรุณากรอกรหัสเพื่อเข้าสู่โหมดอนุมัติใหม่',
+            ], 422);
+        }
+
+        $colorno = trim((string) $request->input('itemno'));
+        $rates   = [];
+        foreach (['rate_A', 'rate_B', 'rate_C'] as $k) {
+            $raw = str_replace(',', '', trim((string) $request->input($k)));
+            if ($raw !== '' && (!is_numeric($raw) || (float) $raw < 0)) {
+                return response()->json([
+                    'status'  => false,
+                    'message' => 'ราคากลุ่ม '.substr($k, -1).' ต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป',
+                ], 422);
+            }
+            $rates[$k] = $raw === '' ? null : (float) $raw;
+        }
+
+        if ($colorno === '') {
+            return response()->json(['status' => false, 'message' => 'ยังไม่ได้เลือกรหัสสินค้า'], 422);
+        }
+        if (mb_strlen($colorno) > 12) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'รหัสสินค้ายาวเกิน 12 ตัวอักษร — ตารางกลุ่มราคาเก็บไม่ได้',
+            ], 422);
+        }
+        if ($rates['rate_A'] === null && $rates['rate_B'] === null && $rates['rate_C'] === null) {
+            return response()->json(['status' => false, 'message' => 'กรุณากรอกราคาอย่างน้อย 1 กลุ่ม'], 422);
+        }
+
+        // วันที่ปรับราคา d/m/Y · ไม่กรอก = วันนี้ (ตัดเวลาทิ้งให้ตรงกับข้อมูลเดิม)
+        $rdate = null;
+        $rawDate = trim((string) $request->input('RDate'));
+        if ($rawDate !== '') {
+            $d = \DateTime::createFromFormat('d/m/Y', $rawDate);
+            if (!$d || $d->format('d/m/Y') !== $rawDate) {
+                return response()->json(['status' => false, 'message' => 'วันที่ปรับราคาไม่ถูกต้อง'], 422);
+            }
+            $rdate = $d->format('Y-m-d').' 00:00:00';
+        }
+
+        $isNew = !DB::table('zcolorrate')->where('colorno', $colorno)->exists();
+
+        [$status, $message, $item] = \App\Services\ColorRateService::save(
+            $colorno,
+            $isNew,
+            $rates + ['RDate' => $rdate ?? now()->startOfDay()],
+            '(จากฟอร์ม MK ขออนุมัติราคาพิเศษ)'
+        );
+
+        if ($status !== 200) {
+            return response()->json(['status' => false, 'message' => $message], $status);
+        }
+
+        return response()->json([
+            'status'     => true,
+            'message'    => ($isNew ? 'เพิ่ม' : 'แก้ไข').'กลุ่มราคาของ '.$colorno.' เรียบร้อย',
+            'color_rate' => [
+                'rate_A' => $item->rate_A,
+                'rate_B' => $item->rate_B,
+                'rate_C' => $item->rate_C,
+                'RDate'  => $item->RDate ? date('Y-m-d', strtotime($item->RDate)) : null,
+            ],
+        ]);
     }
 
     // ─────────────────────────────────────────────────────────────

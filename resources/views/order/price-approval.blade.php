@@ -236,6 +236,12 @@
                                 <span class="pa-gitem-cap">กลุ่ม C = under 500 kg.</span>
                                 <span class="pa-gitem-price" id="a_gprice3">—</span>
                             </div>
+                            {{-- เพิ่ม/แก้ไขกลุ่มราคา (zcolorrate) — โผล่เฉพาะโหมดอนุมัติ + เลือกรหัสสินค้าแล้ว (21/12/2569)
+                                 ข้อความปุ่มสลับ "เพิ่ม"/"แก้ไข" ตามว่ามีกลุ่มราคาอยู่แล้วไหม — ดู syncApvColorRateBtn() --}}
+                            <button type="button" id="btnApvColorRate" class="btn btn-sm btn-outline-primary align-self-center d-none"
+                                onclick="approvalColorRateEdit()">
+                                <i class="ti ti-pencil me-1"></i><span id="btnApvColorRateText">แก้ไขกลุ่มราคา</span>
+                            </button>
                         </div>
                     </div>
                 </div>
