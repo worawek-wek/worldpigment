@@ -924,6 +924,8 @@ Auth เป็นแบบ session-based; middleware `loggedin` (`app/Http/Middl
 
 ### ปุ่ม "รายงาน" ปุ่มเดียวของหน้า `/order` — 29/10/2569 ตามที่ผู้ใช้สั่ง (แบบเดียวกับหน้าเทียบสี)
 
+- **ปุ่มบนหัวหน้า `/order` จัดเป็น 2 บรรทัดชิดขวา (21/12/2569 ตามที่ผู้ใช้สั่ง):** บน = อนุมัติใบสั่งซื้อ · ขออนุมัติราคาพิเศษ · ดูกลุ่มราคา · ล่าง = ใบทบทวนคำสั่งซื้อ · เปลี่ยนแปลงคำสั่งซื้อ · รายงาน · เพิ่มใบสั่งซื้อใหม่ · id/onclick เดิม · ยังไม่ได้เปิดดูในเบราว์เซอร์
+
 - 4 ปุ่มเดิมบนหัวหน้า (พิมพ์รายงานที่ต้องผลิต · รายงานคำสั่งซื้อรายวัน · Order ค้างส่งลูกค้า · ประมาณการยอดขาย) รวมเป็นปุ่ม **"รายงาน"** → `#orderReportModal` → **1. เลือกรายงาน** (radio `ord_rp_type` 10 ตัว จัด 3 กลุ่ม: `prod` / `daily` / `daily_price` · `os_sale` / `os_done` / `os_undone` · `sf_order` / `sf_delivered` / `sf_due` / `sf_latest` — 2 ตัวหลังยังเป็น `wip`) → **2. กรอกเงื่อนไข** (กลุ่มช่อง `data-ord-section` = prod / daily / os / none / sf) → **ออกรายงาน** (disabled จนกว่าจะเลือก)
 - ตั้งค่าต่อรายงานที่ตัวแปร JS **`ORD_REPORTS`** (section / reset / print / focus) ใน `order/index.blade.php` · **id ช่องกรอกเดิมทั้งหมด** (`pr_*` / `dr_*` / `os_sale` / `sf_*`) และฟังก์ชันออกรายงานเดิม (`prodReportPrint` / `dailyReportPrint` / `outstandingPrint` / `salesForecastPrint`) ยังใช้อยู่ · Swal ชี้ `#orderReportModal`
 - **4 หน้าต่างเดิม** (`#prodReportModal` / `#dailyReportModal` / `#outstandingModal` / `#salesForecastModal`) และ `prodReportOpen` / `dailyReportOpen` / `outstandingOpen` / `salesForecastOpen` **ถูกลบแล้ว** — ข้อความ "ปุ่มบนหัวหน้า → หน้าต่าง #xxx" ในหัวข้อย่อยด้านล่างเป็นประวัติ · endpoint / controller ไม่ได้แก้

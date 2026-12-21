@@ -510,44 +510,49 @@
                         </p>
                     </div>
 
-                    <div class="d-flex gap-2 flex-wrap">
-                        <button class="btn btn-label-warning border" onclick="orderApprovalOpen()">
-                            <i class="ti ti-gavel me-1"></i>
-                            อนุมัติใบสั่งซื้อ
-                            <span class="badge bg-danger ms-1 d-none" id="oaQueueBadge">0</span>
-                        </button>
-                        {{-- การเปลี่ยนแปลงคำสั่งซื้อ — เลื่อนกำหนดส่ง / แยกส่ง / เปลี่ยนน้ำหนัก (20/10/2569) → #orderChangeModal --}}
-                        <button class="btn btn-label-warning border" onclick="orderChangeOpen()">
-                            <i class="ti ti-calendar-time me-1"></i>
-                            เปลี่ยนแปลงคำสั่งซื้อ
-                        </button>
-                        {{-- ปุ่มรายงานปุ่มเดียว (29/10/2569 ตามที่ผู้ใช้สั่ง): กด → เลือกรายงาน → กรอกเงื่อนไข → ออกรายงาน (#orderReportModal)
-                             รวม: รายงานที่ต้องผลิต · คำสั่งซื้อรายวัน · Order ค้างส่งลูกค้า · ประมาณการยอดขาย --}}
-                        {{-- ใบทบทวนคำสั่งซื้อ (ฟอร์ม Access "OrderPRT") — 03/11/2569 → #orderReviewModal --}}
-                        <button class="btn btn-label-secondary border" onclick="orderReviewOpen()">
-                            <i class="ti ti-file-check me-1"></i>
-                            ใบทบทวนคำสั่งซื้อ
-                        </button>
-                        <button class="btn btn-label-secondary border" onclick="orderReportOpen()">
-                            <i class="ti ti-printer me-1"></i>
-                            รายงาน
-                        </button>
-                        <button class="btn btn-label-primary border" style="color: #1f158e;" onclick="approvalOpen()">
-                            <i class="ti ti-discount-check me-1"></i>
-                            ขออนุมัติราคาพิเศษ
-                            {{-- จำนวนใบขอราคาที่ยังไม่อนุมัติ (12/09/2569) — อัปเดตใน paLoadQueue() --}}
-                            <span class="badge bg-danger ms-1 d-none" id="paQueueBadge">0</span>
-                        </button>
-                        {{-- ดูกลุ่มราคา (zcolorrate) แบบอ่านอย่างเดียว — 19/09/2569
-                             ค่าชุดเดียวกับช่อง "ขั้นต่ำ" ในกล่องราคาของฟอร์มใบสั่งซื้อ --}}
-                        <button class="btn btn-label-secondary border" onclick="openColorRateLookup()">
-                            <i class="ti ti-layers-difference me-1"></i>
-                            ดูกลุ่มราคา
-                        </button>
-                        <button class="btn btn-primary" onclick="orderOpenNew()">
-                            <i class="ti ti-plus me-1"></i>
-                            เพิ่มใบสั่งซื้อใหม่
-                        </button>
+                    {{-- ปุ่มหัวหน้า 2 บรรทัด (21/12/2569 ตามที่ผู้ใช้สั่ง): บน = อนุมัติ / ราคา · ล่าง = เอกสาร + เพิ่มใบใหม่ --}}
+                    <div class="d-flex flex-column align-items-end gap-2">
+                        <div class="d-flex gap-2 flex-wrap justify-content-end">
+                            <button class="btn btn-label-warning border" onclick="orderApprovalOpen()">
+                                <i class="ti ti-gavel me-1"></i>
+                                อนุมัติใบสั่งซื้อ
+                                <span class="badge bg-danger ms-1 d-none" id="oaQueueBadge">0</span>
+                            </button>
+                            <button class="btn btn-label-primary border" style="color: #1f158e;" onclick="approvalOpen()">
+                                <i class="ti ti-discount-check me-1"></i>
+                                ขออนุมัติราคาพิเศษ
+                                {{-- จำนวนใบขอราคาที่ยังไม่อนุมัติ (12/09/2569) — อัปเดตใน paLoadQueue() --}}
+                                <span class="badge bg-danger ms-1 d-none" id="paQueueBadge">0</span>
+                            </button>
+                            {{-- ดูกลุ่มราคา (zcolorrate) แบบอ่านอย่างเดียว — 19/09/2569
+                                 ค่าชุดเดียวกับช่อง "ขั้นต่ำ" ในกล่องราคาของฟอร์มใบสั่งซื้อ --}}
+                            <button class="btn btn-label-secondary border" onclick="openColorRateLookup()">
+                                <i class="ti ti-layers-difference me-1"></i>
+                                ดูกลุ่มราคา
+                            </button>
+                        </div>
+                        <div class="d-flex gap-2 flex-wrap justify-content-end">
+                            {{-- ใบทบทวนคำสั่งซื้อ (ฟอร์ม Access "OrderPRT") — 03/11/2569 → #orderReviewModal --}}
+                            <button class="btn btn-label-secondary border" onclick="orderReviewOpen()">
+                                <i class="ti ti-file-check me-1"></i>
+                                ใบทบทวนคำสั่งซื้อ
+                            </button>
+                            {{-- การเปลี่ยนแปลงคำสั่งซื้อ — เลื่อนกำหนดส่ง / แยกส่ง / เปลี่ยนน้ำหนัก (20/10/2569) → #orderChangeModal --}}
+                            <button class="btn btn-label-warning border" onclick="orderChangeOpen()">
+                                <i class="ti ti-calendar-time me-1"></i>
+                                เปลี่ยนแปลงคำสั่งซื้อ
+                            </button>
+                            {{-- ปุ่มรายงานปุ่มเดียว (29/10/2569 ตามที่ผู้ใช้สั่ง): กด → เลือกรายงาน → กรอกเงื่อนไข → ออกรายงาน (#orderReportModal)
+                                 รวม: รายงานที่ต้องผลิต · คำสั่งซื้อรายวัน · Order ค้างส่งลูกค้า · ประมาณการยอดขาย --}}
+                            <button class="btn btn-label-secondary border" onclick="orderReportOpen()">
+                                <i class="ti ti-printer me-1"></i>
+                                รายงาน
+                            </button>
+                            <button class="btn btn-primary" onclick="orderOpenNew()">
+                                <i class="ti ti-plus me-1"></i>
+                                เพิ่มใบสั่งซื้อใหม่
+                            </button>
+                        </div>
                     </div>
 
                 </div>
