@@ -86,6 +86,8 @@ class ProductionPlanController extends Controller
                 }
                 return $date;
             })
+            // ค่าดิบของ inplan ให้ attachShortages() ใช้ตัดสิน (มี Inplan แล้ว = ไม่แสดงแถบเหลือง, 21/12/2569)
+            ->addColumn('inplan_raw', fn ($row) => $row->inplan)
             ->editColumn('custwant', fn ($row) => $row->custwant ? \Carbon\Carbon::parse($row->custwant)->format('d/m/Y') : '-')
             // 12/11/2569: วันที่กำหนดทบทวนล่าสุด (ค่าเดิมอยู่ใน senddate_log)
             ->editColumn('senddate', fn ($row) => $row->senddate ? \Carbon\Carbon::parse($row->senddate)->format('d/m/Y') : '-')
@@ -162,7 +164,9 @@ class ProductionPlanController extends Controller
         $payload = $response->getData(true);
         $rows = $payload['data'] ?? [];
 
-        $isOpen = fn ($r) => ($r['end_job'] ?? 'N') !== 'Y';
+        // ยังไม่จบงาน และยังไม่มีวันที่ Inplan (21/12/2569 ตามที่ผู้ใช้สั่ง — มี Inplan แล้ว = ไม่ต้องเตือน)
+        // inplan ในแถวถูก editColumn เป็นข้อความแสดงผลแล้ว ⇒ ใช้ค่าดิบจาก addColumn('inplan_raw')
+        $isOpen = fn ($r) => ($r['end_job'] ?? 'N') !== 'Y' && empty($r['inplan_raw']);
         $openIds = collect($rows)->filter($isOpen)->pluck('id')->filter()->values();
 
         $semiByPlanning = $openIds->isEmpty() ? collect() : OrderPlanController::semiShortageQuery()
@@ -311,7 +315,10 @@ class ProductionPlanController extends Controller
             ->when(request('shortage') === 'Y', function ($query) {
                 $query->where(function ($q) {
                     $q->where('tb_planning.end_job', '!=', 'Y')->orWhereNull('tb_planning.end_job');
-                })->where(function ($q) {
+                })
+                // มีวันที่ Inplan แล้ว = ไม่นับว่าขาด (21/12/2569 ตามที่ผู้ใช้สั่ง)
+                ->whereNull('tb_planning.inplan')
+                ->where(function ($q) {
                     $q->whereRaw("TRIM(IFNULL(tb_planning.shortage_remark, '')) <> ''")
                         ->orWhereExists(function ($sub) {
                             $sub->select(DB::raw(1))

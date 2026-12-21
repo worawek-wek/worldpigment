@@ -254,7 +254,8 @@ class OrderPlanController extends Controller
     {
         $items = [];
         foreach ($plannings as $p) {
-            if (($p->end_job ?? 'N') !== 'Y') {
+            // ยังไม่จบงาน และยังไม่มีวันที่ Inplan (มี Inplan แล้ว = ไม่ต้องเตือน — 21/12/2569 ตามที่ผู้ใช้สั่ง)
+            if (($p->end_job ?? 'N') !== 'Y' && empty($p->inplan)) {
                 $items[] = [
                     'id'     => $p->id,
                     'label'  => collect([trim((string) $p->red_bill_code), trim((string) $p->itemno)])->filter()->implode(' · '),
@@ -523,6 +524,7 @@ SELECT DISTINCT t.root_id, p.id AS planning_id, TRIM(IFNULL(p.shortage_remark, '
 FROM tree t
 JOIN tb_planning p ON p.planning_header_id = t.header_id
 WHERE (p.end_job IS NULL OR p.end_job <> 'Y')
+  AND p.inplan IS NULL
 SQL;
 
         $semiSet = array_flip($semiPlanningIds);
