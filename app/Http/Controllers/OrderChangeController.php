@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Emp;
+use App\Models\OrderChange;
 use App\Models\OrderChangeLine;
 use App\Services\AccessControl;
 use Carbon\Carbon;
@@ -21,7 +22,11 @@ use Illuminate\Support\Facades\DB;
  *             (แถวใหม่มี parent_runno ชี้กลับแถวต้นทาง — แยกซ้อนได้ไม่จำกัดชั้น)
  *   weight    เปลี่ยนน้ำหนัก S / P ของ 1 รายการ (morder.netqty ปรับตามส่วนต่าง)
  *
- * ไม่มีขั้นอนุมัติ — บันทึกแล้วมีผลทันที
+ * บันทึกแล้วมีผลทันที — ยกเว้น "เลื่อนกำหนดส่ง" ที่ต้องขออนุมัติ (21/12/2569 ตามที่ผู้ใช้สั่ง):
+ *   - รายการนั้นเลื่อนมาแล้ว 2 ครั้ง (ครั้งนี้เป็นครั้งที่ 3+) — นับรวมของระบบเดิม และแถวที่แยกออกมานับต่อจากต้นทาง
+ *   - หรือกำหนดส่งใหม่เกิน 1 เดือน (ปฏิทิน) จากกำหนดส่งปัจจุบัน
+ *   → ใบเป็น status = pending ยังไม่แตะ suborder.senddate จนกว่าผู้บริหารกดอนุมัติ (pending() / approve())
+ *   ระหว่างรออนุมัติ รายการนั้นเลื่อน/แยกส่ง/เปลี่ยนน้ำหนักซ้ำไม่ได้ · ไม่อนุมัติ = ใบค้างเป็นประวัติ (rejected)
  * ⚠ suborder / morder เป็น MyISAM ⇒ ทรานแซกชันย้อนได้แค่ตาราง tb_order_change* (InnoDB)
  */
 class OrderChangeController extends Controller
@@ -75,11 +80,16 @@ class OrderChangeController extends Controller
         $counts = DB::table('tb_order_change_line')->where('orderno', $orderno)
             ->groupBy('runno')->selectRaw('runno, COUNT(*) as n')->pluck('n', 'runno');
 
+        $postponeCount = $this->postponeCounter($orderno);
+        $pendingRunnos = $this->pendingRunnos($orderno);
+
         $items = DB::table('suborder')->where('Orderno', $orderno)->orderBy('Runno')
             ->get(['Runno', 'Itemno', 'Lotno', 'Stock', 'Production', 'custwant', 'senddate',
                    'EndP', 'DVDate', 'Remark', 'parent_runno'])
-            ->map(function ($r) use ($counts) {
-                $r->change_count = (int) ($counts[$r->Runno] ?? 0);
+            ->map(function ($r) use ($counts, $postponeCount, $pendingRunnos) {
+                $r->change_count   = (int) ($counts[$r->Runno] ?? 0);
+                $r->postpone_count = $postponeCount($r->Runno);   // เลื่อนที่มีผลแล้ว (ใช้ตัดสินการขออนุมัติ)
+                $r->pending        = in_array((int) $r->Runno, $pendingRunnos, true);
 
                 return $r;
             });
@@ -95,7 +105,66 @@ class OrderChangeController extends Controller
             'items'   => $this->sortAsTree($items),
             'history' => $this->history($orderno),
             'actions' => OrderChangeLine::ACTIONS,
+            'statuses' => OrderChange::STATUSES,
+            'rule'    => [
+                'approval'   => OrderChange::hasApproval(),
+                'free'       => OrderChange::FREE_POSTPONES,
+                'max_months' => OrderChange::MAX_POSTPONE_MONTHS,
+            ],
         ]);
+    }
+
+    /**
+     * นับจำนวนครั้งที่รายการถูกเลื่อน (เฉพาะใบที่มีผลแล้ว) → closure(runno): int
+     * แถวที่แยกออกมา = การเลื่อนของแถวต้นทางก่อนจุดแยก + การแยก (ถ้าวันส่งเปลี่ยน) + การเลื่อนของตัวเอง
+     * (ตรรกะเดียวกับ OrderOutstandingController::dueHistory ที่รายงานใช้แสดง "เลื่อน 1-3")
+     */
+    private function postponeCounter(string $orderno): \Closure
+    {
+        $q = DB::table('tb_order_change_line as l')
+            ->where('l.orderno', $orderno)
+            ->whereIn('l.action', ['postpone', 'split'])
+            ->orderBy('l.id');
+        if (OrderChange::hasApproval()) {
+            $q->join('tb_order_change as h', 'h.id', '=', 'l.change_id')
+              ->where('h.status', OrderChange::STATUS_APPROVED);
+        }
+        $lines = $q->get(['l.id', 'l.runno', 'l.action', 'l.old_senddate', 'l.new_senddate', 'l.split_runno']);
+
+        $postpones = $lines->where('action', 'postpone')->groupBy('runno');
+        $splitOf   = $lines->where('action', 'split')->keyBy('split_runno');
+
+        $count = function (int $runno, ?int $beforeId = null) use (&$count, $postpones, $splitOf) {
+            $n = collect($postpones->get($runno, []))
+                ->when($beforeId, fn ($c) => $c->filter(fn ($l) => $l->id < $beforeId))
+                ->count();
+
+            $split = $splitOf->get($runno);
+            if ($split) {
+                $n += $count((int) $split->runno, (int) $split->id);
+                if ($this->ymd($split->old_senddate) !== $this->ymd($split->new_senddate)) {
+                    $n++;
+                }
+            }
+
+            return $n;
+        };
+
+        return fn ($runno) => $count((int) $runno);
+    }
+
+    /** Runno ที่อยู่ในใบเลื่อนที่ยังรออนุมัติ — ห้ามเปลี่ยนแปลงซ้ำจนกว่าจะอนุมัติ/ไม่อนุมัติ */
+    private function pendingRunnos(string $orderno): array
+    {
+        if (!OrderChange::hasApproval()) {
+            return [];
+        }
+
+        return DB::table('tb_order_change_line as l')
+            ->join('tb_order_change as h', 'h.id', '=', 'l.change_id')
+            ->where('l.orderno', $orderno)
+            ->where('h.status', OrderChange::STATUS_PENDING)
+            ->pluck('l.runno')->map(fn ($v) => (int) $v)->unique()->values()->all();
     }
 
     /** เรียงแถวแบบต้นไม้ (แถวที่แยกออกมาอยู่ใต้แถวต้นทาง) + ใส่ depth ให้ฝั่งจอเยื้อง */
@@ -125,6 +194,10 @@ class OrderChangeController extends Controller
     /** ประวัติของใบสั่งนี้ — ใบใหม่→เก่า แต่ละใบพร้อมบรรทัด */
     private function history(string $orderno): array
     {
+        $approvalCols = OrderChange::hasApproval()
+            ? ['h.status', 'h.approval_reason', 'h.approved_by_name', 'h.approved_at', 'h.approve_remark']
+            : [];
+
         $lines = DB::table('tb_order_change_line as l')
             ->join('tb_order_change as h', 'h.id', '=', 'l.change_id')
             ->leftJoin('suborder as s', function ($j) {
@@ -136,14 +209,14 @@ class OrderChangeController extends Controller
             ->orderByRaw("CASE WHEN h.source = 'web' THEN h.id END DESC")
             ->orderByRaw('COALESCE(h.change_date, h.created_at) DESC')
             ->orderByDesc('h.id')->orderBy('l.id')
-            ->get([
+            ->get(array_merge([
                 'h.id as change_id', 'h.change_no', 'h.change_date', 'h.reason', 'h.source',
                 'h.created_by_name', 'h.created_at',
                 'l.runno', 'l.action', 'l.old_senddate', 'l.new_senddate',
                 'l.old_stock', 'l.old_prod', 'l.new_stock', 'l.new_prod',
                 'l.split_runno', 'l.split_stock', 'l.split_prod', 'l.remark',
                 's.Itemno', 's.Lotno',
-            ]);
+            ], $approvalCols));
 
         $docs = [];
         foreach ($lines as $l) {
@@ -155,6 +228,11 @@ class OrderChangeController extends Controller
                     'source'      => $l->source,
                     'by'          => $l->created_by_name,
                     'created_at'  => $l->created_at,
+                    'status'      => $l->status ?? OrderChange::STATUS_APPROVED,
+                    'approval_reason' => $l->approval_reason ?? null,
+                    'approved_by'     => $l->approved_by_name ?? null,
+                    'approved_at'     => $l->approved_at ?? null,
+                    'approve_remark'  => $l->approve_remark ?? null,
                     'lines'       => [],
                 ];
             }
@@ -194,6 +272,13 @@ class OrderChangeController extends Controller
         if ($action !== 'postpone' && count($runnos) !== 1) {
             return $this->fail('แยกส่ง / เปลี่ยนน้ำหนัก ทำได้ทีละ 1 รายการ');
         }
+        $blocked = array_intersect($runnos, $this->pendingRunnos($orderno));
+        if ($blocked) {
+            $names = collect($blocked)->map(fn ($rn) => trim((string) $rows[$rn]->Itemno))->implode(', ');
+
+            return $this->fail('รายการ ' . $names . ' มีใบเลื่อนกำหนดส่งที่รอผู้บริหารอนุมัติอยู่ — เปลี่ยนแปลงซ้ำได้หลังอนุมัติ/ไม่อนุมัติ');
+        }
+        $approvalWhy = [];
 
         // ── ตรวจค่าของแต่ละการกระทำ (ก่อนแตะ DB) ──
         if ($action === 'postpone') {
@@ -204,6 +289,9 @@ class OrderChangeController extends Controller
             $targets = $rows->filter(fn ($r) => $this->ymd($r->senddate) !== $newDate);
             if ($targets->isEmpty()) {
                 return $this->fail('รายการที่เลือกมีกำหนดส่งเป็นวันนี้อยู่แล้ว');
+            }
+            if (OrderChange::hasApproval()) {
+                $approvalWhy = $this->postponeApprovalReasons($orderno, $targets, $newDate);
             }
         } elseif ($action === 'split') {
             $src = $rows->first();
@@ -235,7 +323,8 @@ class OrderChangeController extends Controller
         }
 
         try {
-            $changeNo = DB::transaction(function () use ($request, $order, $orderno, $action, $changeDate, $reason, $rows) {
+            $pending = !empty($approvalWhy);
+            $changeNo = DB::transaction(function () use ($request, $order, $orderno, $action, $changeDate, $reason, $rows, $approvalWhy, $pending) {
                 $changeNo = $this->allocateChangeNo($order->Company);
                 $account  = AccessControl::currentAccount();
                 $now      = now();
@@ -246,7 +335,11 @@ class OrderChangeController extends Controller
                     'orderno'         => $orderno,
                     'reason'          => $reason !== '' ? $reason : null,
                     'source'          => 'web',
-                    'created_by_type' => $account ? ($account instanceof Emp ? 'emp' : 'user') : null,
+                ] + (OrderChange::hasApproval() ? [
+                    'status'          => $pending ? OrderChange::STATUS_PENDING : OrderChange::STATUS_APPROVED,
+                    'approval_reason' => $pending ? mb_substr($this->reasonText($approvalWhy, $rows)->implode(' / '), 0, 255) : null,
+                ] : []) + [
+                    'created_by_type'=> $account ? ($account instanceof Emp ? 'emp' : 'user') : null,
                     'created_by'      => $account ? (string) $account->getKey() : null,
                     'created_by_name' => $account ? $this->accountName($account) : null,
                     'created_at'      => $now,
@@ -264,9 +357,17 @@ class OrderChangeController extends Controller
                         if ($this->ymd($r->senddate) === $newDate) {
                             continue;
                         }
-                        $line(['runno' => $r->Runno, 'old_senddate' => $this->ymd($r->senddate), 'new_senddate' => $newDate]);
-                        DB::table('suborder')->where('Orderno', $orderno)->where('Runno', $r->Runno)
-                            ->update(['senddate' => $newDate . ' 00:00:00']);
+                        $line([
+                            'runno'        => $r->Runno,
+                            'old_senddate' => $this->ymd($r->senddate),
+                            'new_senddate' => $newDate,
+                            'remark'       => isset($approvalWhy[$r->Runno]) ? implode(' · ', $approvalWhy[$r->Runno]) : null,
+                        ]);
+                        // รออนุมัติ = ยังไม่เปลี่ยนกำหนดส่ง (approve() เขียนให้ตอนอนุมัติ)
+                        if (!$pending) {
+                            DB::table('suborder')->where('Orderno', $orderno)->where('Runno', $r->Runno)
+                                ->update(['senddate' => $newDate . ' 00:00:00']);
+                        }
                     }
                 } elseif ($action === 'split') {
                     $src = $rows->first();
@@ -335,10 +436,168 @@ class OrderChangeController extends Controller
             return response()->json(['success' => false, 'message' => 'บันทึกไม่สำเร็จ: ' . $e->getMessage()], 500);
         }
 
+        if ($pending) {
+            return response()->json([
+                'success'   => true,
+                'pending'   => true,
+                'change_no' => $changeNo,
+                'reasons'   => $this->reasonText($approvalWhy, $rows)->values(),
+                'message'   => 'บันทึกใบเลื่อนกำหนดส่งเลขที่ ' . $changeNo . ' แล้ว — รอผู้บริหารอนุมัติ กำหนดส่งยังไม่เปลี่ยนจนกว่าจะอนุมัติ',
+            ]);
+        }
+
         return response()->json([
             'success'   => true,
             'change_no' => $changeNo,
             'message'   => 'บันทึกใบเปลี่ยนแปลงเลขที่ ' . $changeNo . ' เรียบร้อย',
+        ]);
+    }
+
+    /**
+     * เหตุที่การเลื่อนต้องขออนุมัติ → [Runno => ['เลื่อนครั้งที่ 3 ...', 'เลื่อนเกิน 1 เดือน ...']] (ไม่ต้องขอ = ไม่มี key)
+     */
+    private function postponeApprovalReasons(string $orderno, $targets, string $newDate): array
+    {
+        $count = $this->postponeCounter($orderno);
+        $out = [];
+        foreach ($targets as $r) {
+            $why = [];
+            $nth = $count($r->Runno) + 1;
+            if ($nth > OrderChange::FREE_POSTPONES) {
+                $why[] = 'เลื่อนครั้งที่ ' . $nth . ' (เกิน ' . OrderChange::FREE_POSTPONES . ' ครั้ง)';
+            }
+            $cur = $this->ymd($r->senddate);
+            if ($cur) {
+                $limit = Carbon::parse($cur)->addMonthsNoOverflow(OrderChange::MAX_POSTPONE_MONTHS);
+                if ($newDate > $limit->format('Y-m-d')) {
+                    $why[] = 'เลื่อนเกิน ' . OrderChange::MAX_POSTPONE_MONTHS . ' เดือน (เลื่อนได้ถึง ' . $limit->format('d/m/Y') . ')';
+                }
+            }
+            if ($why) {
+                $out[$r->Runno] = $why;
+            }
+        }
+
+        return $out;
+    }
+
+    /** [Runno => [เหตุ...]] → ["Itemno: เหตุ · เหตุ", ...] */
+    private function reasonText(array $why, $rows)
+    {
+        return collect($why)->map(fn ($w, $rn) => trim((string) ($rows[$rn]->Itemno ?? $rn)) . ': ' . implode(' · ', $w));
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    //  อนุมัติการเลื่อนกำหนดส่ง (21/12/2569) — ปุ่ม "อนุมัติการเลื่อน" แถวบนของหน้า /order
+    // ─────────────────────────────────────────────────────────────
+
+    /** GET — ใบเลื่อนที่รออนุมัติทั้งหมด (เก่า→ใหม่) พร้อมบรรทัด */
+    public function pending()
+    {
+        if (!OrderChange::hasApproval()) {
+            return response()->json(['count' => 0, 'docs' => [], 'not_ready' => true]);
+        }
+
+        $heads = DB::table('tb_order_change as h')
+            ->leftJoin('morder as m', 'm.Orderno', '=', \App\Support\LegacyCharset::col('h.orderno'))
+            ->leftJoin('customer as c', 'c.code', '=', 'm.Custno')
+            ->where('h.status', OrderChange::STATUS_PENDING)
+            ->orderBy('h.id')
+            ->get(['h.id', 'h.change_no', 'h.change_date', 'h.orderno', 'h.reason', 'h.approval_reason',
+                   'h.created_by_name', 'h.created_at', 'm.Company', 'm.Custno',
+                   DB::raw('COALESCE(c.name, m.Custname) as custname')]);
+
+        $lines = $heads->isEmpty() ? collect() : DB::table('tb_order_change_line as l')
+            ->leftJoin('suborder as s', function ($j) {
+                $j->on('s.Runno', '=', 'l.runno')->on('s.Orderno', '=', \App\Support\LegacyCharset::col('l.orderno'));
+            })
+            ->whereIn('l.change_id', $heads->pluck('id'))
+            ->orderBy('l.id')
+            ->get(['l.change_id', 'l.runno', 'l.old_senddate', 'l.new_senddate', 'l.remark',
+                   's.Itemno', 's.Lotno', 's.Stock', 's.Production', 's.senddate as cur_senddate'])
+            ->groupBy('change_id');
+
+        $docs = $heads->map(function ($h) use ($lines) {
+            $h->lines = array_values(($lines[$h->id] ?? collect())->all());
+
+            return $h;
+        });
+
+        return response()->json(['count' => $docs->count(), 'docs' => $docs->values()]);
+    }
+
+    /** POST — อนุมัติ / ไม่อนุมัติ ใบเลื่อน 1 ใบ (กรอกรหัสพนักงาน · ไม่อนุมัติต้องมีเหตุผล) */
+    public function approve(Request $request)
+    {
+        if (!OrderChange::hasApproval()) {
+            return $this->fail('ระบบอนุมัติการเลื่อนยังไม่พร้อม — ยังไม่ได้รัน migration');
+        }
+
+        $id       = (int) $request->input('change_id');
+        $decision = (string) $request->input('decision');
+        $empno    = trim((string) $request->input('empno', ''));
+        $remark   = trim((string) $request->input('remark', ''));
+
+        if (!in_array($decision, ['approve', 'reject'], true)) {
+            return $this->fail('ไม่รู้จักคำสั่ง');
+        }
+        if ($empno === '') {
+            return response()->json(['success' => false, 'bad_empno' => true, 'message' => 'กรุณากรอกรหัสพนักงาน'], 422);
+        }
+        $emp = DB::table('emp')->where('empno', $empno)->where('is_active', 'Y')->first(['empno', 'empname', 'empsur']);
+        if (!$emp) {
+            return response()->json(['success' => false, 'bad_empno' => true, 'message' => 'รหัสพนักงานไม่ถูกต้อง'], 422);
+        }
+        if ($decision === 'reject' && $remark === '') {
+            return $this->fail('กรุณาระบุเหตุผลที่ไม่อนุมัติ');
+        }
+
+        try {
+            $result = DB::transaction(function () use ($id, $decision, $emp, $remark) {
+                // tb_order_change เป็น InnoDB ⇒ lockForUpdate กันสองคนกดพร้อมกันได้จริง
+                $h = DB::table('tb_order_change')->where('id', $id)->lockForUpdate()->first();
+                if (!$h) {
+                    return 'ไม่พบใบเปลี่ยนแปลง';
+                }
+                if ($h->status !== OrderChange::STATUS_PENDING) {
+                    return 'ใบ ' . $h->change_no . ' ถูกดำเนินการไปแล้ว (' . (OrderChange::STATUSES[$h->status]['label'] ?? $h->status) . ')';
+                }
+
+                if ($decision === 'approve') {
+                    $lines = DB::table('tb_order_change_line')->where('change_id', $id)->where('action', 'postpone')->get();
+                    foreach ($lines as $l) {
+                        if ($l->new_senddate) {
+                            DB::table('suborder')->where('Orderno', $l->orderno)->where('Runno', $l->runno)
+                                ->update(['senddate' => $this->ymd($l->new_senddate) . ' 00:00:00']);
+                        }
+                    }
+                }
+
+                $name = trim(($emp->empname ?? '') . ' ' . ($emp->empsur ?? ''));
+                DB::table('tb_order_change')->where('id', $id)->update([
+                    'status'           => $decision === 'approve' ? OrderChange::STATUS_APPROVED : OrderChange::STATUS_REJECTED,
+                    'approved_by'      => $emp->empno,
+                    'approved_by_name' => mb_substr($name !== '' ? $name : $emp->empno, 0, 100),
+                    'approved_at'      => now(),
+                    'approve_remark'   => $remark !== '' ? mb_substr($remark, 0, 255) : null,
+                    'updated_at'       => now(),
+                ]);
+
+                return $h;
+            });
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['success' => false, 'message' => 'บันทึกไม่สำเร็จ: ' . $e->getMessage()], 500);
+        }
+
+        if (is_string($result)) {
+            return $this->fail($result);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => ($decision === 'approve' ? 'อนุมัติ' : 'ไม่อนุมัติ') . 'ใบเลื่อนเลขที่ ' . $result->change_no . ' เรียบร้อย',
         ]);
     }
 

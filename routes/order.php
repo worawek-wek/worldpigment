@@ -88,6 +88,9 @@ Route::prefix('order')->group(function () {
     Route::prefix('order-change')->group(function () {
         Route::get('/data',  [OrderChangeController::class, 'data'])->name('order.change.data');
         Route::post('/save', [OrderChangeController::class, 'save'])->name('order.change.save');
+        // อนุมัติการเลื่อนกำหนดส่ง (เกิน 2 ครั้ง / เกิน 1 เดือน) — ปุ่มแถวบนของหน้า /order (21/12/2569)
+        Route::get('/pending',  [OrderChangeController::class, 'pending'])->name('order.change.pending');
+        Route::post('/approve', [OrderChangeController::class, 'approve'])->name('order.change.approve');
     });
 
     // ─── ใบทบทวนคำสั่งซื้อ (ฟอร์ม Access "OrderPRT") — เลือกวันที่ Order + แผนก (03/11/2569) ───

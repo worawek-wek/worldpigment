@@ -169,7 +169,12 @@
                         {{-- เลื่อน --}}
                         <div class="col-md-6 of-row oc-f oc-f-postpone">
                             <label class="form-label" for="oc_new_senddate">กำหนดส่งใหม่ *</label>
-                            <div class="of-ctl"><input type="text" class="form-control form-control-sm oc-date" id="oc_new_senddate" autocomplete="off"></div>
+                            <div class="of-ctl"><input type="text" class="form-control form-control-sm oc-date" id="oc_new_senddate" autocomplete="off" onchange="ocPostponeCheck()"></div>
+                        </div>
+                        {{-- กติกาเลื่อน (21/12/2569): เกิน 2 ครั้ง / เกิน 1 เดือน = ต้องรอผู้บริหารอนุมัติ — ตัดสินจริงที่ server --}}
+                        <div class="col-12 oc-f oc-f-postpone">
+                            <div class="small text-muted" id="ocPostponeRule"></div>
+                            <div class="alert alert-warning py-2 px-3 mb-0 mt-1 small d-none" id="ocApprovalWarn"></div>
                         </div>
 
                         {{-- แยกส่ง --}}
@@ -239,7 +244,7 @@
     //   escHtml, commaFmt, numOf, loadData) ตอนถูกเรียกเท่านั้น ส่วนการผูก event รอ DOMContentLoaded
     var OC_DATA_URL = "{{ route('order.change.data') }}";
     var OC_SAVE_URL = "{{ route('order.change.save') }}";
-    var OC = { orderno: null, items: [], history: [], actions: {}, action: null, runnos: [] };
+    var OC = { orderno: null, items: [], history: [], actions: {}, statuses: {}, rule: {}, action: null, runnos: [] };
 
     // เปิดฟอร์ม — ส่งเลขที่ใบมา = โหลดใบนั้นเลย
     function orderChangeOpen(orderno){
@@ -276,6 +281,8 @@
             OC.items   = res.items || [];
             OC.history = res.history || [];
             OC.actions = res.actions || {};
+            OC.statuses = res.statuses || {};
+            OC.rule    = res.rule || {};
             ocFillHeader(res.order);
             ocRenderItems();
             ocRenderHistory(OC.history);
@@ -327,6 +334,7 @@
     function ocPostponeText(docs, runno){
         var lines = [];
         docs.forEach(function(d){
+            if (d.status && d.status !== 'approved') return;   // รออนุมัติ / ไม่อนุมัติ ยังไม่นับ
             d.lines.forEach(function(l){
                 if (l.action === 'postpone' && parseInt(l.runno, 10) === parseInt(runno, 10)) lines.push(l);
             });
@@ -369,22 +377,26 @@
                     ? '<button type="button" class="btn btn-sm btn-label-primary py-0 px-2" onclick="ocShowItemHistory(' + r.Runno + ')" title="ดูประวัติของรายการนี้">'
                       + '<i class="ti ti-history me-1"></i>' + nLines + ' ครั้ง</button>'
                     : '<span class="text-muted">-</span>';
+                // รายการที่มีใบเลื่อนรออนุมัติ = เปลี่ยนแปลงซ้ำไม่ได้ (server กันด้วย)
+                var pend   = r.pending ? ' disabled title="มีใบเลื่อนกำหนดส่งรอผู้บริหารอนุมัติ"' : '';
+                var pendTx = r.pending ? '<div><span class="badge bg-warning text-dark mt-1"><i class="ti ti-hourglass me-1"></i>รออนุมัติเลื่อน'
+                           + (ocPendingDate(r.Runno) ? ' → ' + ocPendingDate(r.Runno) : '') + '</span></div>' : '';
                 return '<tr data-runno="' + r.Runno + '">'
-                    + '<td class="text-center"><input type="checkbox" class="form-check-input oc-check" value="' + r.Runno + '"></td>'
+                    + '<td class="text-center"><input type="checkbox" class="form-check-input oc-check" value="' + r.Runno + '"' + pend + '></td>'
                     + '<td class="text-center text-muted">' + (i + 1) + '</td>'
                     + '<td>' + tree + escHtml(r.Itemno || '') + from + '</td>'
                     + '<td>' + escHtml(r.Lotno || '') + '</td>'
                     + '<td class="text-end">' + fmtNum(r.Stock, 2) + '</td>'
                     + '<td class="text-end">' + fmtNum(r.Production, 2) + '</td>'
                     + '<td class="text-center">' + fmtDate(r.custwant) + '</td>'
-                    + '<td class="text-center fw-semibold">' + fmtDate(r.senddate) + ocPostponeText(docs, r.Runno) + '</td>'
+                    + '<td class="text-center fw-semibold">' + fmtDate(r.senddate) + ocPostponeText(docs, r.Runno) + pendTx + '</td>'
                     + '<td class="text-center">' + fmtDate(r.EndP) + '</td>'
                     + '<td class="text-center">' + fmtDate(r.DVDate) + '</td>'
                     + '<td class="text-center">' + cnt + '</td>'
                     + '<td class="text-center">'
-                    +   '<button type="button" class="btn btn-sm btn-label-info me-1" onclick="ocStartSplit(' + r.Runno + ')" title="แยกน้ำหนักบางส่วนไปส่งอีกวัน">'
+                    +   '<button type="button" class="btn btn-sm btn-label-info me-1" onclick="ocStartSplit(' + r.Runno + ')" title="แยกน้ำหนักบางส่วนไปส่งอีกวัน"' + pend + '>'
                     +     '<i class="ti ti-arrows-split-2 me-1"></i>แยกส่ง</button>'
-                    +   '<button type="button" class="btn btn-sm btn-label-danger" onclick="ocStartWeight(' + r.Runno + ')" title="เปลี่ยนน้ำหนัก S / P">'
+                    +   '<button type="button" class="btn btn-sm btn-label-danger" onclick="ocStartWeight(' + r.Runno + ')" title="เปลี่ยนน้ำหนัก S / P"' + pend + '>'
                     +     '<i class="ti ti-scale me-1"></i>น้ำหนัก</button>'
                     + '</td>'
                     + '</tr>';
@@ -441,6 +453,58 @@
         var sel = ocSelected();
         if (!sel.length) return;
         ocOpenPanel('postpone', sel);
+        $('#ocApprovalWarn').addClass('d-none').empty();
+        $('#ocPostponeRule').html(OC.rule.approval
+            ? '<i class="ti ti-info-circle me-1"></i>เลื่อนได้ครั้งละไม่เกิน ' + OC.rule.max_months + ' เดือนจากกำหนดส่งปัจจุบัน และไม่เกิน '
+              + OC.rule.free + ' ครั้งต่อรายการ — เกินกว่านี้ต้องรอผู้บริหารอนุมัติ (กำหนดส่งจะยังไม่เปลี่ยนจนกว่าจะอนุมัติ)'
+            : '');
+    }
+
+    // กำหนดส่งที่รออนุมัติของรายการ (จากใบ pending ในประวัติ)
+    function ocPendingDate(runno){
+        for (var i = 0; i < OC.history.length; i++){
+            var d = OC.history[i];
+            if (d.status !== 'pending') continue;
+            for (var j = 0; j < d.lines.length; j++){
+                if (parseInt(d.lines[j].runno, 10) === parseInt(runno, 10)) return fmtDate(d.lines[j].new_senddate);
+            }
+        }
+        return '';
+    }
+
+    // บวกเดือนปฏิทิน ไม่ล้นเดือน (31/01 + 1 = 28/02) — ตรงกับ Carbon::addMonthsNoOverflow ที่ server ใช้
+    function ocAddMonths(ymd, n){
+        var p = String(ymd).substr(0, 10).split('-').map(Number);
+        var y = p[0], m = p[1] - 1 + n, d = p[2];
+        y += Math.floor(m / 12); m = ((m % 12) + 12) % 12;
+        var last = new Date(y, m + 1, 0).getDate();
+        return y + '-' + String(m + 1).padStart(2, '0') + '-' + String(Math.min(d, last)).padStart(2, '0');
+    }
+
+    // เตือนล่วงหน้าว่าการเลื่อนครั้งนี้ต้องขออนุมัติ (ตัดสินจริงที่ server)
+    function ocPostponeCheck(){
+        var $w = $('#ocApprovalWarn');
+        var v = $('#oc_new_senddate').val() || '';
+        var m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        if (OC.action !== 'postpone' || !OC.rule.approval || !m){ $w.addClass('d-none').empty(); return; }
+        var newYmd = m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+        var msgs = [];
+        OC.runnos.forEach(function(rn){
+            var r = ocItem(rn) || {};
+            var cur = r.senddate ? String(r.senddate).substr(0, 10) : '';
+            if (cur === newYmd) return;
+            var why = [];
+            var nth = (parseInt(r.postpone_count, 10) || 0) + 1;
+            if (nth > OC.rule.free) why.push('เลื่อนครั้งที่ ' + nth);
+            if (cur){
+                var limit = ocAddMonths(cur, OC.rule.max_months);
+                if (newYmd > limit) why.push('เกิน ' + OC.rule.max_months + ' เดือน (เลื่อนได้ถึง ' + fmtDate(limit, true) + ')');
+            }
+            if (why.length) msgs.push('<b>#' + ocNo(rn) + ' ' + escHtml(r.Itemno || '') + '</b>: ' + why.join(' · '));
+        });
+        if (!msgs.length){ $w.addClass('d-none').empty(); return; }
+        $w.html('<i class="ti ti-alert-triangle me-1"></i>ต้องรอผู้บริหารอนุมัติ — กดบันทึกแล้วกำหนดส่งจะยังไม่เปลี่ยนจนกว่าจะอนุมัติ'
+               + (OC.runnos.length > 1 ? ' (ทั้งใบ)' : '') + '<br>' + msgs.join('<br>')).removeClass('d-none');
     }
     function ocStartSplit(runno){
         ocOpenPanel('split', [runno]);
@@ -499,7 +563,14 @@
         var $btn = $('#ocBtnSave').prop('disabled', true);
         $.post(OC_SAVE_URL, payload)
             .done(function(res){
-                Swal.fire({icon: 'success', title: res.message, toast: true, position: 'top-end', timer: 2500, showConfirmButton: false});
+                if (res.pending){
+                    Swal.fire({icon: 'info', title: 'รอผู้บริหารอนุมัติ', target: '#orderChangeModal', heightAuto: false,
+                               html: escHtml(res.message) + '<div class="text-start small mt-2">'
+                                   + (res.reasons || []).map(function(t){ return '• ' + escHtml(t); }).join('<br>') + '</div>'});
+                    if (typeof ocaLoadQueue === 'function') ocaLoadQueue();
+                } else {
+                    Swal.fire({icon: 'success', title: res.message, toast: true, position: 'top-end', timer: 2500, showConfirmButton: false});
+                }
                 ocLoad(OC.orderno);
                 loadData(page);   // ตารางรายการหน้าแรก (น้ำหนักรวม / จำนวนรายการเปลี่ยน)
             })
@@ -537,6 +608,7 @@
 
         var body = l.action === 'postpone'
             ? 'กำหนดส่งเดิม ' + (fmtDate(l.old_senddate) || '-') + arrow + 'กำหนดส่งใหม่ <b>' + (fmtDate(l.new_senddate) || '-') + '</b>'
+              + (l.remark ? ' <span class="text-warning small">(' + escHtml(l.remark) + ')</span>' : '')
             : 'น้ำหนักเดิม ' + ocQty(l.old_stock, l.old_prod) + arrow + 'น้ำหนักใหม่ <b>' + ocQty(l.new_stock, l.new_prod) + '</b>';
         return '<div class="oc-line">' + badge + sep + item + sep + '<span>' + body + '</span></div>';
     }
@@ -549,18 +621,31 @@
     function ocHistoryHtml(docs, latestLabel){
         return docs.map(function(d, i){
             var legacy = d.source === 'legacy';
-            return '<div class="oc-doc ' + (legacy ? 'oc-legacy' : 'oc-web') + (i === 0 ? ' oc-current' : '') + '">'
+            var st     = d.status || 'approved';
+            var stInfo = OC.statuses[st] || {label: st, badge: 'bg-label-secondary'};
+            var stBadge = st !== 'approved' ? '<span class="badge ' + stInfo.badge + '">' + stInfo.label + '</span>' : '';
+            var appr = '';
+            if (st === 'pending' && d.approval_reason){
+                appr = '<div class="oc-doc-reason text-warning"><i class="ti ti-hourglass me-1"></i>ต้องอนุมัติเพราะ: ' + escHtml(d.approval_reason) + '</div>';
+            } else if (d.approved_by){
+                appr = '<div class="oc-doc-reason"><i class="ti ti-gavel me-1"></i>' + (st === 'rejected' ? 'ไม่อนุมัติโดย ' : 'อนุมัติโดย ')
+                     + escHtml(d.approved_by) + (d.approved_at ? ' · ' + fmtDateTime(d.approved_at) : '')
+                     + (d.approve_remark ? ' · ' + escHtml(d.approve_remark) : '') + '</div>';
+            }
+            return '<div class="oc-doc ' + (legacy ? 'oc-legacy' : 'oc-web') + (i === 0 && st === 'approved' ? ' oc-current' : '') + '">'
                 + '<div class="oc-doc-icon"><span class="oc-doc-seq-cap">ครั้งที่</span><span class="oc-doc-seq-no">' + (docs.length - i) + '</span></div>'
                 + '<div class="oc-doc-main">'
                 +   '<div class="oc-doc-head">'
                 +     '<span class="oc-doc-no">เลขที่ใบเปลี่ยนแปลง ' + escHtml(d.change_no) + '</span>'
                 +     '<span class="oc-doc-date"><i class="ti ti-calendar me-1"></i>วันที่ใบเปลี่ยนแปลง ' + (fmtDate(d.change_date, true) || '-') + '</span>'
-                +     (i === 0 ? '<span class="badge bg-success"><i class="ti ti-circle-check me-1"></i>' + latestLabel + '</span>' : '')
+                +     (i === 0 && st === 'approved' ? '<span class="badge bg-success"><i class="ti ti-circle-check me-1"></i>' + latestLabel + '</span>' : '')
+                +     stBadge
                 +     (legacy ? '<span class="badge bg-label-secondary">ระบบเดิม</span>' : '')
                 +     (d.by ? '<span class="oc-doc-by">ผู้บันทึก ' + escHtml(d.by) + '</span>' : '')
                 +   '</div>'
                 +   d.lines.map(ocLineText).join('')
                 +   (d.reason ? '<div class="oc-doc-reason"><i class="ti ti-message me-1"></i>เหตุผล: ' + escHtml(d.reason) + '</div>' : '')
+                +   appr
                 + '</div>'
                 + '</div>';
         }).join('');
@@ -574,7 +659,7 @@
         });
         $(document).on('change', '#ocItems .oc-check', ocSyncSelection);
         $(document).on('change', '#ocCheckAll', function(){
-            $('#ocItems .oc-check').prop('checked', this.checked);
+            $('#ocItems .oc-check:not(:disabled)').prop('checked', this.checked);
             ocSyncSelection();
         });
     });

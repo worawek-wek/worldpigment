@@ -524,6 +524,12 @@
                                 {{-- จำนวนใบขอราคาที่ยังไม่อนุมัติ (12/09/2569) — อัปเดตใน paLoadQueue() --}}
                                 <span class="badge bg-danger ms-1 d-none" id="paQueueBadge">0</span>
                             </button>
+                            {{-- อนุมัติการเลื่อนกำหนดส่ง (เกิน 2 ครั้ง / เกิน 1 เดือน) — 21/12/2569 → #orderChangeApprovalModal --}}
+                            <button class="btn btn-label-warning border" onclick="orderChangeApprovalOpen()">
+                                <i class="ti ti-calendar-check me-1"></i>
+                                อนุมัติการเลื่อน
+                                <span class="badge bg-danger ms-1 d-none" id="ocaQueueBadge">0</span>
+                            </button>
                             {{-- ดูกลุ่มราคา (zcolorrate) แบบอ่านอย่างเดียว — 19/09/2569
                                  ค่าชุดเดียวกับช่อง "ขั้นต่ำ" ในกล่องราคาของฟอร์มใบสั่งซื้อ --}}
                             <button class="btn btn-label-secondary border" onclick="openColorRateLookup()">
@@ -1112,7 +1118,8 @@
     <!-- / Layout wrapper -->
     @include('color-rate.lookup-modal')   {{-- modal "ดูกลุ่มราคา" (อ่านอย่างเดียว) — 19/09/2569 --}}
     @include('order.order-change')        {{-- modal "การเปลี่ยนแปลงคำสั่งซื้อ" (เลื่อน / แยกส่ง / เปลี่ยนน้ำหนัก) — 20/10/2569 --}}
-    @include('order.order-review')        {{-- modal "ใบทบทวนคำสั่งซื้อ" (OrderPRT) — 03/11/2569 --}}
+    @include('order.order-change-approval')   {{-- modal "อนุมัติการเลื่อนกำหนดส่ง" — 21/12/2569 --}}
+    @include('order.order-review')      {{-- modal "ใบทบทวนคำสั่งซื้อ" (OrderPRT) — 03/11/2569 --}}
     @include('layout/inc_js')
 <script>
     var page = "{{ $page_url }}/datatable";

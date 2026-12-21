@@ -228,6 +228,9 @@ class OrderOutstandingController extends Controller
             ? DB::table('tb_order_change_line')
                 ->whereIn('orderno', $ordernos)
                 ->whereIn('action', ['postpone', 'split'])
+                // ใบเลื่อนที่รออนุมัติ / ไม่อนุมัติ ยังไม่มีผลกับกำหนดส่ง — ไม่นับ (21/12/2569)
+                ->when(\App\Models\OrderChange::hasApproval(), fn ($q) => $q->whereIn('change_id',
+                    DB::table('tb_order_change')->where('status', \App\Models\OrderChange::STATUS_APPROVED)->select('id')))
                 ->orderBy('id')
                 ->get(['id', 'runno', 'action', 'old_senddate', 'new_senddate', 'split_runno'])
             : collect();
