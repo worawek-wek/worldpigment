@@ -186,12 +186,12 @@
             columns: [
                 // ลำดับใหม่ 03/12/2569 (ตัดคอลัมน์ # ออก) — ต้องตรงกับ <th> ด้านบน
                 { className: "text-center", data: 'action',       name: 'action',       orderable: false, searchable: false },
-                // เลขที่ใบเบิก Red Bill ของงานผลิต (tb_planning) ที่ผูกกับ Semi — มาจาก relation จึง sort/search ที่ SQL ไม่ได้
-                { className: "text-center", data: 'job_red_bill', name: 'job_red_bill', orderable: false, searchable: false },
+                // เลขที่ใบเบิก Red Bill ของงานผลิต (tb_planning) ที่ผูกกับ Semi — sort ด้วย subquery (orderColumn ใน controller, 21/12/2569)
+                { className: "text-center", data: 'job_red_bill', name: 'job_red_bill', orderable: true, searchable: false },
                 // Semi No. = tb_semi_pigment.itemno (รหัสของตัว Semi เอง)
                 { className: "text-left",   data: 'itemno',       name: 'itemno',       orderable: true },
-                // เพื่อผลิตสินค้า = Item No. ของงานผลิต (tb_planning.itemno) — มาจาก relation จึง sort ไม่ได้
-                { className: "text-left",   data: 'job_itemno',   name: 'job_itemno',   orderable: false, searchable: false },
+                // เพื่อผลิตสินค้า = Item No. ของงานผลิต (tb_planning.itemno) — sort ด้วย subquery (orderColumn ใน controller, 21/12/2569)
+                { className: "text-left",   data: 'job_itemno',   name: 'job_itemno',   orderable: true, searchable: false },
                 { className: "text-center", data: 'weight_request',    name: 'weight_request',    orderable: true, render: fmt2 },
                 { className: "text-center", data: 'weight_production', name: 'weight_production', orderable: true, render: fmt2 },
                 { className: "text-center", data: 'company',      name: 'company',      orderable: true },

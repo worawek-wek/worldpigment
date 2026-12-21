@@ -74,10 +74,23 @@ class SemiPigmentController extends Controller
             ->addColumn('type_badge', fn ($row) => $this->typeBadge($row))
             ->addColumn('status_badge', fn ($row) => $this->statusBadge($row))
             // เลขที่ใบเบิก Red Bill ของ "งานผลิต" (tb_planning) ที่ผูกกับ Semi นี้ — ค่าเดียวกับคอลัมน์ (งาน) ใน PDF/Excel
-            // มาจาก relation จึง sort/search ที่ระดับ SQL ไม่ได้ (ตั้ง orderable/searchable=false ฝั่ง DataTables)
+            // มาจาก relation — search ไม่ได้ (searchable=false) แต่ sort ได้ผ่าน orderColumn ด้านล่าง
             ->addColumn('job_red_bill', fn ($row) => optional($row->planning)->red_bill_code ?: '-')
             // รหัสสินค้า Item No. ของ "งานผลิต" เดียวกัน — คนละตัวกับ itemno ของ Semi เอง (07/10/2569)
             ->addColumn('job_itemno', fn ($row) => optional($row->planning)->itemno ?: '-')
+            // sort 2 คอลัมน์ข้างบนด้วย subquery จาก tb_planning (21/12/2569 ตามที่ผู้ใช้สั่ง)
+            // ISNULL(...) นำหน้า = รายการที่ไม่มีงานผูก/ค่าว่าง ไปท้ายสุดทั้ง asc/desc
+            ->orderColumn('job_red_bill', $this->jobSortSql('red_bill_code'))
+            ->orderColumn('job_itemno', $this->jobSortSql('itemno'))
+            // คอลัมน์ที่มีค่าว่างได้ — ค่าว่างไปท้ายสุดทั้ง asc/desc (21/12/2569 ตามที่ผู้ใช้สั่ง)
+            ->orderColumn('weight_request', 'ISNULL(tb_semi_pigment.weight_request), tb_semi_pigment.weight_request $1')
+            ->orderColumn('weight_production', 'ISNULL(tb_semi_pigment.weight_production), tb_semi_pigment.weight_production $1')
+            ->orderColumn('order_date', 'ISNULL(tb_semi_pigment.order_date), tb_semi_pigment.order_date $1')
+            ->orderColumn('want_date', 'ISNULL(tb_semi_pigment.want_date), tb_semi_pigment.want_date $1')
+            ->orderColumn('company', "ISNULL(NULLIF(tb_semi_pigment.company, '')), tb_semi_pigment.company \$1")
+            ->orderColumn('custno', "ISNULL(NULLIF(tb_semi_pigment.custno, '')), tb_semi_pigment.custno \$1")
+            // สถานะ = ลำดับเดียวกับป้าย: รออนุมัติ → อนุมัติ ยังไม่สร้างแผน → อนุมัติ สร้างแล้ว → ไม่อนุมัติ
+            ->orderColumn('status', "CASE tb_semi_pigment.status WHEN 'request' THEN 1 WHEN 'approved' THEN IF(tb_semi_pigment.result_planning_id IS NULL, 2, 3) ELSE 4 END \$1")
             ->editColumn('order_date', fn ($row) => $row->order_date ? \Carbon\Carbon::parse($row->order_date)->format('d/m/Y') : '-')
             // วันที่ขอ = วันที่สร้างรายการ (created_at)
             ->editColumn('created_at', fn ($row) => $row->created_at ? \Carbon\Carbon::parse($row->created_at)->format('d/m/Y') : '-')
@@ -779,6 +792,17 @@ class SemiPigmentController extends Controller
             });
         // หมายเหตุ: ไม่ hard-code orderBy ที่นี่แล้ว — ให้ Yajra จัดการเรียงตามที่คลิกหัวคอลัมน์ในหน้า datatable
         // (ลำดับเริ่มต้นกำหนดเป็น default order ใน DataTables; ส่วน export Excel ใส่ orderBy id desc เองใน exportExcel())
+    }
+
+    /**
+     * นิพจน์เรียงคอลัมน์ของ "งานผลิต" (tb_planning) ที่ Semi ผูกอยู่ — ใช้กับ orderColumn() ของ Yajra ($1 = asc/desc)
+     * $col มาจากค่าคงที่ในโค้ดเท่านั้น (ไม่ได้รับจาก request)
+     */
+    private function jobSortSql(string $col): string
+    {
+        $sub = "(SELECT NULLIF(TRIM(p.`{$col}`), '') FROM tb_planning p WHERE p.id = tb_semi_pigment.planning_id)";
+
+        return "ISNULL({$sub}), {$sub} \$1";
     }
 
     private function typeBadge(SemiPigment $row): string

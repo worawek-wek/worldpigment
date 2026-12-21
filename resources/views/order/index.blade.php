@@ -1725,8 +1725,16 @@
         $('#o_price_group').val(p.group || '');   // แสดงแค่ A / B / C
         // ขั้นต่ำ = ค่าของกลุ่มราคานั้นจาก zcolorrate
         $('#o_min_qty').val(fmtNum(p.min_rate, 2));
-        $('#o_appv_price').val(fmtNum(p.appv_price, 2));
-        $('#o_valid_to').val(fmtDate(p.valid_to));
+        // ราคาอนุมัติ / ยืนราคาถึง ที่เลยวันแล้ว → ตัวแดง + "(หมดอายุ)" — 21/12/2569
+        // (หมดอายุแล้ว = ไม่ใช้เป็นเกณฑ์ราคาต้องไม่ต่ำกว่า และไม่เติมราคาขายให้)
+        var expired = !!p.valid_to_expired;
+        var expTitle = expired ? 'ยืนราคาหมดอายุแล้ว — ราคาอนุมัตินี้ใช้ไม่ได้ ต้องขออนุมัติราคาใหม่' : '';
+        $('#o_appv_price').val(fmtNum(p.appv_price, 2))
+            .toggleClass('text-danger', expired && p.appv_price != null).attr('title', expTitle);
+        // ช่องแคบ — ไม่ใส่วงเล็บ + ย่อตัวอักษรเล็กน้อยตอนหมดอายุ ข้อความจะได้ไม่ถูกตัด
+        $('#o_valid_to').val(fmtDate(p.valid_to) + (expired ? ' หมดอายุ' : ''))
+            .toggleClass('text-danger fw-semibold', expired)
+            .css('font-size', expired ? '.75rem' : '').attr('title', expTitle);
 
         /* ราคาขาย: มีราคาอนุมัติ (ขอราคาพิเศษ) ที่ยังไม่เลยวันยืนราคา → เติมให้เลย — 08/10/2569
            เติมเฉพาะตอนช่องยังว่าง/0 หรือค่าปัจจุบันเป็นค่าที่ระบบเติมไว้เอง (data-autofill)
@@ -2055,7 +2063,12 @@
 
         // ลบรหัสในช่องนี้จนว่าง → ไปใช้รหัสของแถวอื่นที่ยังเหลือ (ถ้าไม่เหลือเลยแถบเตือนจะถูกซ่อน)
         // ไม่วนซ้ำ เพราะ refreshItemContext() เลือกเฉพาะช่องที่ "มีค่า" เท่านั้น
-        if (!itemno){ refreshItemContext(); return; }
+        if (!itemno){
+            clearItemAutofill($row);
+            el._itemWarn = '';
+            refreshItemContext();
+            return;
+        }
 
         $.getJSON("{{ $page_url }}/item-lookup", {
             itemno: itemno,
@@ -2066,35 +2079,48 @@
         }, function(res){
             if (($(el).val() || '').trim() !== itemno) return;   // ผู้ใช้พิมพ์ต่อแล้ว
 
-            /* เติมชื่อสินค้าให้ทุกครั้งที่เปลี่ยนรหัสสินค้า — แต่ยังต้องไม่ทับชื่อที่ "ผู้ใช้พิมพ์เอง"
-               แยกสองอย่างนี้ด้วย data-autofill: จำชื่อที่ระบบเติมไว้ล่าสุด
-                 - ช่องว่าง หรือ ค่าปัจจุบัน = ค่าที่ระบบเติมไว้เอง  → เติมทับได้
-                 - ค่าอื่น (ผู้ใช้พิมพ์เอง / ชื่อที่บันทึกไว้ในใบเดิม) → ไม่แตะ
-               (เดิมเช็คแค่ `!$name.val()` จึงเติมได้ครั้งเดียว เปลี่ยนรหัสรอบต่อไปชื่อค้างของเก่า) */
-            var $name = $row.find('[data-f="prodname"]');
-            var cur   = $name.val() || '';
-            var auto  = $name.attr('data-autofill');
-            // ชื่อที่ได้จาก uprice.Label ยาวเกิน 20 ตัวได้ แต่คอลัมน์รับได้แค่ 20 — ตัดให้พอดี
-            if (res.prodname && (cur === '' || (auto !== undefined && cur === auto))){
-                var name = String(res.prodname).substring(0, 20);
-                $name.val(name).attr('data-autofill', name);
-                oiAutoGrow($name[0]);                    // เติมค่าด้วย .val() ไม่ยิง event ต้องสั่งขยายเอง
-            }
-
-            // หมายเหตุ — เติมจาก uprice.Label ด้วยกติกา data-autofill ชุดเดียวกับชื่อสินค้า
-            // (suborder.Remark เป็น text จึงไม่ต้องตัดความยาว)
-            var $rem   = $row.find('[data-f="Remark"]');
-            var curRem = $rem.val() || '';
-            var autoRem = $rem.attr('data-autofill');
-            if (res.remark && (curRem === '' || (autoRem !== undefined && curRem === autoRem))){
-                $rem.val(res.remark).attr('data-autofill', res.remark);
-                oiAutoGrow($rem[0]);
-            }
-
+            fillItemFromLookup($row, res);
             showMatchWarning(res);
             setItemWarn(el, res);
             syncItemnoToPrice();
         }).fail(syncItemnoToPrice);
+    }
+
+    /* เติมชื่อสินค้า + หมายเหตุ ของแถวจากผล item-lookup — แต่ไม่ทับค่าที่ "ผู้ใช้พิมพ์เอง"
+       แยกด้วย data-autofill (จำค่าที่ระบบเติมไว้ล่าสุด):
+         - ช่องว่าง หรือ ค่าปัจจุบัน = ค่าที่ระบบเติมไว้เอง → เติมทับได้
+         - ค่าอื่น (ผู้ใช้พิมพ์เอง) → ไม่แตะ
+       ค่าทั้งคู่ = uprice.Label ของ "ลูกค้ารายนี้" เท่านั้น (21/12/2569) — ไม่มี = ล้างค่าที่ระบบเติมไว้
+       ⇒ เปลี่ยนลูกค้าเป็นรายที่ไม่มี Label ชื่อของลูกค้าเดิมจะไม่ค้าง */
+    function fillItemFromLookup($row, res){
+        // ชื่อสินค้า: คอลัมน์ suborder.prodname รับได้แค่ 20 ตัว — ตัดให้พอดี · หมายเหตุเป็น text ไม่ต้องตัด
+        var vals = {
+            prodname: res && res.prodname ? String(res.prodname).substring(0, 20) : '',
+            Remark:   res && res.remark ? String(res.remark) : ''
+        };
+        $.each(vals, function(f, v){
+            var $f   = $row.find('[data-f="' + f + '"]');
+            var cur  = $f.val() || '';
+            var auto = $f.attr('data-autofill');
+            if (cur !== '' && !(auto !== undefined && cur === auto)) return;   // ผู้ใช้พิมพ์เอง
+            if (cur === v) return;
+            $f.val(v);
+            v ? $f.attr('data-autofill', v) : $f.removeAttr('data-autofill');
+            oiAutoGrow($f[0]);   // เติมค่าด้วย .val() ไม่ยิง event ต้องสั่งขยายเอง
+        });
+    }
+
+    /* ลบรหัสสินค้าจนว่าง → ล้างชื่อสินค้า / หมายเหตุ ที่ "ระบบเติมไว้เอง" ของแถวนั้น — 21/12/2569
+       ล้างเฉพาะช่องที่ค่ายังตรงกับ data-autofill (ผู้ใช้พิมพ์เอง = ไม่แตะ) */
+    function clearItemAutofill($row){
+        $.each(['prodname', 'Remark'], function(_, f){
+            var $f = $row.find('[data-f="' + f + '"]');
+            var auto = $f.attr('data-autofill');
+            if (auto !== undefined && ($f.val() || '') === auto){
+                $f.val('').removeAttr('data-autofill');
+                oiAutoGrow($f[0]);
+            }
+        });
     }
 
     /* เตือนรหัสสินค้าที่ไม่มีในกำหนดราคา — 31/10/2569 ตามที่ผู้ใช้สั่ง
@@ -2123,7 +2149,8 @@
         $.each(lines, function(_, t){ $box.append($('<div>').text(t)); });
     }
 
-    // เช็คเฉพาะกำหนดราคา ไม่แตะชื่อสินค้า/หมายเหตุ/แถบ Match ของแถวนั้น
+    // แถวอื่น (ไม่ใช่แถวอ้างอิงของกล่องราคา) — เช็คกำหนดราคา + เติมชื่อ/หมายเหตุของลูกค้าที่เลือกใหม่
+    // ไม่แตะแถบ Match (แถบนั้นผูกกับแถวอ้างอิง) — เติมชื่อเพิ่ม 21/12/2569
     function checkItemWarn(el){
         var itemno = ($(el).val() || '').trim();
         $.getJSON("{{ $page_url }}/item-lookup", {
@@ -2132,7 +2159,9 @@
             orderno: ($('#o_Orderno').val() || '').trim(),
             mdate:   $('#o_Mdate').val() || ''
         }, function(res){
-            if (($(el).val() || '').trim() === itemno) setItemWarn(el, res);
+            if (($(el).val() || '').trim() !== itemno) return;   // ผู้ใช้พิมพ์ต่อแล้ว
+            fillItemFromLookup($(el).closest('tr'), res);
+            setItemWarn(el, res);
         });
     }
 

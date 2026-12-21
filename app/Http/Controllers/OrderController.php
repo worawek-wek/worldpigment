@@ -672,6 +672,9 @@ class OrderController extends Controller
             'appv_price'  => $appv->price ?? null,
             'appv'        => isset($appv->Appv) ? self::checked($appv->Appv) : null,
             'valid_to'    => $zcust->enddate ?? null,
+            // ยืนราคาหมดอายุแล้วหรือยัง — เกณฑ์เดียวกับ approvedFloor() (เลยวันแล้ว = หมดอายุ) — 21/12/2569
+            'valid_to_expired' => !empty($zcust->enddate)
+                && Carbon::parse($zcust->enddate)->startOfDay()->lt(now()->startOfDay()),
             'remark'      => $uprice->REM2 ?? null,
         ];
     }
@@ -747,19 +750,17 @@ class OrderController extends Controller
                 ->first(['Label', 'PackRem', 'st_code']);
         }
 
-        // ชื่อสินค้า — ใช้ชื่อที่เคยบันทึกไว้ในใบสั่งก่อนหน้าเป็นหลัก ไม่มีค่อยดูจากตารางราคา
-        $prodname = DB::table('suborder')
-            ->where('Itemno', $itemno)
-            ->whereRaw("TRIM(COALESCE(prodname, '')) <> ''")
-            ->orderByDesc('Runno')
-            ->value('prodname');
-
-        if (!$prodname) {
-            $prodname = $up->Label ?? $up->PackRem ?? $up->st_code ?? null;
-        }
-
-        // หมายเหตุของรายการ (suborder.Remark) — เติมจาก uprice.Label ให้เป็นค่าตั้งต้น
-        $remark = trim((string) ($up->Label ?? ''));
+        /* ชื่อสินค้า + หมายเหตุ = uprice.Label ของ "ลูกค้ารายนี้" เท่านั้น — 21/12/2569 ตามที่ผู้ใช้สั่ง
+           (สินค้าเดียวกันขายให้แต่ละลูกค้าคนละราคา/คนละ Label ห้ามยืมของลูกค้ารายอื่น)
+           ไม่มีแถวของลูกค้ารายนี้ / ยังไม่ระบุลูกค้า / Label ว่าง = ปล่อยว่าง
+           เดิม: ชื่อจากใบสั่งล่าสุดของลูกค้ารายใดก็ได้ → Label ของลูกค้ารายอื่น
+           ($up ที่ fallback ไปลูกค้ารายอื่นยังใช้ตัดสินแถบเตือน price_warn เท่านั้น) */
+        $label    = $inPrice ? trim((string) ($up->Label ?? '')) : '';
+        // ชื่อสินค้า = uprice.st_code (ช่อง "ชื่อสินค้า" ของหน้ากำหนดราคา) — 21/12/2569 ตามที่ผู้ใช้สั่ง
+        // (เดิมรอบเช้าวันเดียวกันใช้ Label) · หมายเหตุยังเป็น Label
+        $stCode   = $inPrice ? trim((string) ($up->st_code ?? '')) : '';
+        $prodname = $stCode !== '' ? $stCode : null;
+        $remark   = $label;
 
         /* ใบก่อนหน้าของ "ลูกค้ารายนี้" ที่สั่งเบอร์นี้ — 15/10/2569 ตามที่ผู้ใช้สั่ง (เดิมนับทุกลูกค้า)
            ยึด "วันที่" ของใบที่เปิดอยู่ (mdate ที่ฟอร์มส่งมา, ไม่ส่ง = ตอนนี้) เป็นจุดเทียบ:

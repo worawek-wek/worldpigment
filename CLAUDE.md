@@ -50,6 +50,8 @@ worldpigment/
 │   │   ├── CustomerStatusController.php  # ขอเปลี่ยนแปลง ข้อมูล Black List / เปลี่ยนแปลงเครดิต + อนุมัติด้วยรหัส — ใบขอเก็บที่ appvcredit (02-03/11/2569)
 │   │   ├── ComplaintController.php  # เมนู ระบบ Complaint & NCR ต่อจาก C-ฐานข้อมูลลูกค้า — รายการ + ฟอร์ม CRUD แบบทั่วไป (26/11/2569) — ตารางหลัก nc (+ result, treat)
 │   │   ├── ComplaintCauseController.php  # เมนูย่อย สรุปสาเหตุ — master tb_complaint_cause (code + ชื่อ) ใช้เป็นรายการในฟอร์ม NC (06/12/2569)
+│   │   ├── WarehouseController.php  # เมนู WH-คลังสินค้า — หน้าเปล่ารอพัฒนา (PAGES → route warehouse.<slug>.index) (21/12/2569)
+│   │   ├── Warehouse/               # ตั้งค่าคลังสินค้า: WarehouseMasterController (โครงกลาง) + WhWarehouse/WhLocation/WhUnit/WhMovementType (21/12/2569)
 │   │   ├── ReportController.php
 │   │   ├── UserController.php
 │   │   ├── PermissionController.php
@@ -93,6 +95,7 @@ worldpigment/
 │   ├── customer.php             # ฐานข้อมูลลูกค้า customer/contact/naddress (24/08/2569)
 │   ├── planning.php             # ตัวเลือกเกรดในชุดการบรรจุ packing_grades (16/12/2569)
 │   ├── complaint.php            # ระบบ Complaint & NCR — nc/result/treat (26/11/2569)
+│   ├── warehouse.php            # ระบบคลังสินค้า — วนสร้าง route จาก WarehouseController::PAGES (21/12/2569)
 │   ├── report.php
 │   ├── permission.php
 │   ├── product.php              # ข้อมูลสินค้า tb_products (07/08/2569)
@@ -158,7 +161,7 @@ php artisan migrate --seed
 
 `routes/web.php` เป็นจุดเริ่มต้น แต่ route ส่วนใหญ่แยกอยู่ใน**ไฟล์ตาม feature** ในโฟลเดอร์ `routes/` และถูกดึงเข้ามาด้วย `@include_once(...)` จาก*ภายใน* group `Route::middleware('auth')` ใน `web.php`:
 
-- `color-matching.php`, `quotation.php`, `saleinfo.php`, `pricerule.php`, `colorrate.php`, `pdprice.php`, `testmai.php`, `order.php`, `customer.php`, `complaint.php`, `report.php`, `permission.php`, `product.php`, `holiday.php`, `migration.php`, `worker.php`, `production.php`
+- `color-matching.php`, `quotation.php`, `saleinfo.php`, `pricerule.php`, `colorrate.php`, `pdprice.php`, `testmai.php`, `order.php`, `customer.php`, `complaint.php`, `warehouse.php`, `report.php`, `permission.php`, `product.php`, `holiday.php`, `migration.php`, `worker.php`, `production.php`
 
 ดังนั้น route ในไฟล์เหล่านี้จึงถูกป้องกันด้วย `auth` โดยปริยายจากตำแหน่งที่มัน include เข้ามา — **ห้าม** ครอบ `auth` ซ้ำอีก
 
@@ -216,7 +219,7 @@ Auth เป็นแบบ session-based; middleware `loggedin` (`app/Http/Middl
 - `SemiPigmentController` ดูแล CRUD ของ entry จาก modal ของ Planning item, หน้ารายการรออนุมัติ และหน้ารายการที่อนุมัติแล้ว
 - **หน้ารายการ Semi (`production.semipigment.index`, `/production-planning/semi-pigment`) — ค้นหา + คอลัมน์ "Item No. (งาน)" (07/10/2569):** "(งาน)" = ค่าจาก **งานผลิต (`tb_planning`) ที่ Semi ผูกอยู่** ผ่าน relation `planning` (`tb_semi_pigment.planning_id`) — **คนละตัวกับ `tb_semi_pigment.itemno`** ซึ่งเป็นรหัสของตัว Semi เอง
   - **ช่องค้นหา (`#searchInput` → `search`)** ใน `baseQuery()` ค้น LIKE: `itemno` / `custno` / `orderno` / `company` ของ Semi + `orWhereHas('planning')` บน **`red_bill_code` และ `itemno` ของงาน** (เพิ่ม `itemno` ของงาน 07/10/2569) · `baseQuery()` ใช้ร่วมกันทั้ง `datatable()` / `exportExcel()` / `exportPdf()` ⇒ คำค้นเดียวกันให้ผลตรงกันทั้ง 3 ที่
-  - **ตารางเว็บมีคอลัมน์ `job_red_bill` + `job_itemno`** (`addColumn` จาก `optional($row->planning)`, ไม่มีงานผูก = `-`) — มาจาก relation จึง **`orderable:false`** ทั้งคู่ (ถ้าจะให้ sort ได้ต้อง join/subquery + `orderColumn()`)
+  - **ตารางเว็บมีคอลัมน์ `job_red_bill` + `job_itemno`** (`addColumn` จาก `optional($row->planning)`, ไม่มีงานผูก = `-`) — 🟢 **sort ได้ทั้งคู่แล้ว (21/12/2569 ตามที่ผู้ใช้สั่ง)**: `orderColumn()` + `jobSortSql()` = subquery `tb_planning` ตาม `planning_id` · ไม่มีงานผูก/ค่าว่าง ไปท้ายสุดทั้ง asc/desc · search ยัง `false` (ค้นผ่านช่องค้นหาหลักได้อยู่แล้ว) · ทดสอบผ่าน controller แล้ว ยังไม่ได้กดในเบราว์เซอร์ · **คอลัมน์อื่น sort ได้อยู่แล้ว + ปรับ 21/12/2569:** จำนวนที่ใช้/ขอผลิต · วันที่สั่ง/ต้องการรับ · แผนก 2 คอลัมน์ = ค่าว่างไปท้ายสุดทั้ง asc/desc (`orderColumn` + `ISNULL`) · สถานะเรียง รออนุมัติ → อนุมัติ ยังไม่สร้างแผน → อนุมัติ สร้างแล้ว → ไม่อนุมัติ (ตามป้าย ไม่ใช่ลำดับ enum) · ทดสอบทุกคอลัมน์ทั้ง 2 ทิศผ่าน controller แล้ว
   - ⚠ **default order ใน `index.blade.php` อ้างด้วย index คอลัมน์** (`order: [[7, 'desc']]` = วันที่ขอ `created_at`) — **เพิ่ม/ย้ายคอลัมน์ก่อนหน้านั้นต้องขยับเลขตาม**
   - **จัดลำดับคอลัมน์ใหม่ (03/12/2569 ตามที่ผู้ใช้สั่ง):** ตัด # ออก · จัดการ · เลขที่ใบเบิก Red Bill (งาน) (หัว 2 บรรทัด) · **Semi No.** (`tb_semi_pigment.itemno` — เดิมหัว "Item No.") · **เพื่อผลิตสินค้า** (`job_itemno` — เดิม "Item No. (งาน)") · **จำนวนที่ใช้** (`weight_request`) · **จำนวนที่ขอผลิต** (`weight_production`) · แผนกที่ผลิต · วันที่ขอ · วันที่สั่ง · วันที่ต้องการรับ · แผนกที่ใช้ · สถานะ · ยังไม่ได้เปิดดูในเบราว์เซอร์ · **Excel/PDF ยังเป็นผังเดิม** (เคยปรับตามแล้วผู้ใช้สั่งคืนค่าในวันเดียวกัน — ⚠ Excel หัว "Semi No." คือ `semi_code` และ "ใช้กับ" คือ `itemno` ไม่ตรงกับเว็บ)
 - **⚠ ส่วน Pigment ในฟอร์มแก้ไข Planning Item ถูกยกเลิกชั่วคราว (25/08/2569):** ใน `planning-item-form.blade.php` ทั้ง 3 บล็อกของ Pigment (UI ตาราง `#table_pigment` + เส้นคั่น `<hr>` เหนือมัน, Modal `#pigment_entry_modal`, และ JS IIFE ของ Pigment) ถูกครอบด้วย `@if(false) … @endif` (มี comment กำกับที่หัว/ท้ายทุกบล็อก) จึงไม่แสดงในฟอร์ม เหลือแต่ส่วน Semi. **เปิดคืน:** เปลี่ยน `@if(false)` เป็น `@if(true)` หรือถอด `@if(false)`/`@endif` ออกทั้ง 3 คู่. **backend ไม่ถูกแตะ** — `PigmentController`, routes `production.pigment.entry.*`, ตาราง `tb_pigment`, Model `Pigment`, partials (`pigment/partials/entry-fields`, `planning/partials/pigment-row`) ยังอยู่ครบ และ controller ยังส่ง `$pigment_list` มาเหมือนเดิม (แค่ไม่ถูกใช้ระหว่างปิด); ข้อมูลใน `tb_pigment` ปลอดภัย
@@ -612,6 +615,7 @@ Auth เป็นแบบ session-based; middleware `loggedin` (`app/Http/Middl
 
 **เติมชื่อสินค้าอัตโนมัติทุกครั้งที่เปลี่ยนรหัสสินค้า** (`applyItemLookup()`, 28/08/2569) — เดิมเช็คแค่ `!$name.val()` (เติมเฉพาะตอนช่องว่าง) จึงเติมได้**ครั้งเดียว** เปลี่ยนรหัสรอบต่อไปชื่อค้างของเบอร์เก่า. ตอนนี้จำชื่อที่ระบบเติมไว้ที่ `data-autofill` ของช่อง แล้วเติมทับเมื่อ **ช่องว่าง** หรือ **ค่าปัจจุบัน = ค่าที่ระบบเติมไว้เอง** เท่านั้น
   - ผู้ใช้พิมพ์/แก้ชื่อสินค้าเอง → delegated event `input` ลบ `data-autofill` ทิ้ง ⇒ ชื่อนั้นจะไม่ถูกทับอีก
+  - **ลบรหัสสินค้าจนว่าง = ล้างชื่อสินค้า + หมายเหตุที่ระบบเติมไว้ของแถวนั้น (21/12/2569)** — `clearItemAutofill()` ล้างเฉพาะช่องที่ค่ายังตรง `data-autofill` · ⚠ ชื่อที่โหลดจากใบเดิมติด `data-autofill` จึงถูกล้างด้วย · ยังไม่ได้กดในเบราว์เซอร์
   - **ชื่อที่โหลดมาจากใบเดิม (DB) ติด `data-autofill` แล้ว (15/10/2569 ตามที่ผู้ใช้สั่ง)** — `orderItemRow()` ใส่ให้ตอน render ⇒ เปิดใบเดิมแล้วแก้รหัสสินค้า ชื่อเปลี่ยนตาม · ⚠ ชื่อที่เคยพิมพ์เองแล้วบันทึกไว้ก็ถูกทับเช่นกัน (แยกไม่ได้ว่าใครพิมพ์) · หมายเหตุ (`Remark`) ของใบเดิม**ยังไม่ติด** จึงไม่ถูกทับ
   - แก้คู่กัน: ตัวจับเวลา debounce ย้ายจากตัวแปรกลางตัวเดียว (`itemLookupTimer`) ไปเก็บที่ช่องแต่ละช่อง (`el._lookupTimer`) — เดิมพิมพ์แถวถัดไปเร็ว ๆ จะไป `clearTimeout` ของแถวก่อนหน้าทิ้ง แถวนั้นเลยไม่ถูกดึงข้อมูล (อาการเหมือนกัน: "ดึงได้แค่ครั้งแรก")
 
@@ -630,6 +634,7 @@ Auth เป็นแบบ session-based; middleware `loggedin` (`app/Http/Middl
 - ~~เตือนอย่างเดียว ไม่บล็อกการบันทึก~~ → **ตอนกดบันทึกถามยืนยันแล้ว (01/12/2569 ตามที่ผู้ใช้สั่ง)** — `confirmMatchOver3Years()` รวมคำเตือนนี้ (จาก `price_warn` ของ `item-lookup` ทุกรหัสในใบ) กับคำเตือน Match เกิน 3 ปี ไว้ใน Swal เดียว · **ปุ่มหลัก "กลับไปแก้ไข" = ไม่บันทึก** · บันทึกได้เมื่อกด "บันทึกต่อ" (deny button) เท่านั้น · คลิกนอกกล่องไม่ปิด · **แถบแดงบนฟอร์มยังแสดงอยู่** ทั้งตอนกด "กลับไปแก้ไข" และหลัง "บันทึกต่อ" (เดิม `orderOpen()` → `clearOrderForm()` ซ่อนแถบหลังบันทึก) — ผลตรวจเก็บที่ `lastWarnResults` แล้ว `applyWarnBars()` วาดคืน (ตั้งเฉพาะแถบ ไม่แตะชื่อสินค้า/หมายเหตุ/ราคา) · `orderOpen(orderno, after)` รับ callback เพิ่ม · ⚠ ฝั่งจอล้วน server ไม่ได้ตรวจ · ไม่เช็คตอนเปิดใบเดิม (เช็คเมื่อผู้ใช้แก้รหัส/ลูกค้า) · ระบบแยกเบอร์ใหม่ที่ยังไม่เข้าระบบกับรหัสที่คีย์ผิดไม่ได้จริง จึงใช้ข้อความรวมในกรณี `unknown` · ข้อมูลจริงปี 2026: ~1.2% ของคู่ลูกค้า+เบอร์จะขึ้นเตือน · ⚠ ยังไม่ได้กดในเบราว์เซอร์
 
 **เติมชื่อสินค้า + หมายเหตุ อัตโนมัติตอนกรอกรหัสสินค้า** (`OrderController::itemLookup`, เพิ่มหมายเหตุ 28/08/2569): endpoint เดียวกันคืน `remark` = **`uprice.Label`** มาเติมช่อง **หมายเหตุ (`suborder.Remark`)** ของแถวนั้นด้วย
+- 🔴 **เปลี่ยน 21/12/2569 ตามที่ผู้ใช้สั่ง: ชื่อสินค้า + หมายเหตุ ของ "ลูกค้ารายนี้" เท่านั้น** — ชื่อสินค้า = `uprice.st_code` (ช่อง "ชื่อสินค้า" ของหน้ากำหนดราคา, ผู้ใช้สั่งเปลี่ยนจาก Label วันเดียวกัน) · หมายเหตุ = `uprice.Label` (สินค้าเดียวกันขายแต่ละลูกค้าคนละราคา/Label) · ไม่มีแถวของลูกค้ารายนี้ / ยังไม่ระบุลูกค้า / Label ว่าง = ปล่อยว่าง · **เลิกใช้ `suborder.prodname` ของใบก่อนหน้า (ลูกค้าใดก็ได้) และ Label ของลูกค้ารายอื่น** — ข้อความ fallback ด้านล่างเป็นประวัติ · แถวของลูกค้ารายอื่นยังใช้ตัดสิน `price_warn` อย่างเดียว · ฝั่งจอ `fillItemFromLookup()` (กติกา `data-autofill`) ใช้ทั้ง `applyItemLookup()` และ `checkItemWarn()` ⇒ **เปลี่ยนลูกค้า = ทุกแถวเติมใหม่ / ลูกค้าใหม่ไม่มี Label = ล้างค่าที่ระบบเติมไว้** · ชื่อยังตัด 20 ตัว · ⚠ ชื่อที่โหลดจากใบเดิมติด `data-autofill` จึงถูกเติมทับด้วย Label ปัจจุบันเมื่อเปลี่ยนลูกค้า/ลบแถว · ทดสอบ endpoint ผ่าน controller แล้ว ยังไม่ได้กดในเบราว์เซอร์
 - รับพารามิเตอร์ `custno` เพิ่ม → เลือกแถว `uprice` ของ**ลูกค้ารายนั้นก่อน** (`CustNo`+`ITEMNO`, `DATE` ล่าสุด) ไม่มีค่อย fallback เป็นแถวล่าสุดของลูกค้าใดก็ได้ เพราะเบอร์เดียวกันของคนละลูกค้า `Label` ต่างกันได้ (**1,177 จาก 36,432 เบอร์**) — แถวเดียวกันนี้ยังเป็น fallback ของ `prodname` เหมือนเดิม
 - ฝั่งจอ (`applyItemLookup()` ใน `order/index.blade.php`) ใช้กติกา **`data-autofill`** ชุดเดียวกับช่องชื่อสินค้า: เติมทับได้เฉพาะตอนช่องว่าง หรือค่าปัจจุบัน = ค่าที่ระบบเติมไว้เอง ⇒ **ไม่ทับหมายเหตุที่ผู้ใช้พิมพ์เอง / ที่บันทึกไว้ในใบเดิม**
 - `suborder.Remark` เป็น `text` จึงไม่ต้องตัดความยาว (ต่างจาก `prodname` = varchar(20) ที่ยังตัดที่ 20 ตัว)
@@ -643,7 +648,7 @@ Auth เป็นแบบ session-based; middleware `loggedin` (`app/Http/Middl
 | **ราคาต้องไม่ต่ำกว่า** | **ราคาขาย 2** |
 | **ราคาขาย** | **`morder.price` — ผู้ใช้พิมพ์เอง** · **ยกเว้น (08/10/2569 ตามที่ผู้ใช้สั่ง): มีราคาอนุมัติที่ยังไม่เลยวันยืนราคา (`min_from === 'approved'`) → `fillPriceBox()` เติมราคานั้นให้เลย** เฉพาะตอนช่องว่าง/0 หรือค่าปัจจุบันเป็นค่าที่ระบบเติมไว้เอง (`data('autofill')` — กติกาเดียวกับช่องชื่อสินค้า) ⇒ ไม่ทับราคาที่ผู้ใช้พิมพ์/ที่บันทึกไว้ · ใบที่อนุมัติแล้ว (readonly) ไม่แตะ · เปลี่ยนไปเบอร์ที่ไม่มีราคาอนุมัติ = ล้างค่าที่ระบบเติมไว้ · ฝั่งจอล้วน ยังต้องกดบันทึกเอง |
 | ราคาอนุมัติ | `appvreq.price` (ใบขออนุมัติล่าสุดของคู่ custno+itemno) |
-| ยืนราคาถึง | `zcustprice.enddate` |
+| ยืนราคาถึง | `zcustprice.enddate` · **เลยวันแล้ว = ตัวแดง + "หมดอายุ" (ตัวอักษรย่อลง ช่องแคบ) ทั้งช่องนี้และช่องราคาอนุมัติ (21/12/2569)** — `priceData()` คืน `valid_to_expired` (เกณฑ์เดียวกับ `approvedFloor()`) · ยังไม่ได้เปิดดูในเบราว์เซอร์ |
 
 ⚠ **ราคา 1/2/3 ต้องเรียกผ่าน `ProductPriceService` เท่านั้น** (ตัวเดียวกับที่หน้า "ค้นหาราคาสินค้า" ใน `/saleinfo` ใช้) — คำนวณจากราคาทุนใน **`access_pdprice`** ตามเงื่อนไขที่จับคู่ด้วยตัวขึ้นต้นรหัส: ราคา1 = ทุน × mul ÷ div + add · ราคา2 = ราคา1 × 1.14 · ราคา3 = ราคา2 × 1.30 (ตัวคูณอยู่ที่ `config/product_price.php` → `tier`)
 
@@ -1319,6 +1324,34 @@ Auth เป็นแบบ session-based; middleware `loggedin` (`app/Http/Middl
 
 
 
+
+## ระบบคลังสินค้า (เมนู "WH-คลังสินค้า", `/warehouse/*`) — 21/12/2569
+
+ออกแบบเมนูก่อน **ทุกหน้ายังเป็นหน้าเปล่า** รอสั่งพัฒนาทีละหน้า (ผู้ใช้สั่ง) · ขอบเขตงานอ้างอิง `docs/quotation-purchase-warehouse.docx` (FIFO · กก./ถุง/เศษถุง · เบิกหลายครั้ง+คืนเศษ · รับเข้าจาก PO และจากการปิด Job)
+
+- `WarehouseController::PAGES` = รายการหน้าทั้งหมด (slug → title / group / icon / desc / plan) · `page()` render `warehouse/blank.blade.php` (หัวหน้า + "อยู่ระหว่างพัฒนา" + รายการสิ่งที่จะมี)
+- `routes/warehouse.php` วน `PAGES` (ข้ามหน้าที่อยู่ใน `$built`) สร้าง `GET warehouse/<slug>` ชื่อ **`warehouse.<slug>.index`** ⇒ namespace สิทธิ์ `warehouse.<slug>` แยกทุกเมนู · **เริ่มพัฒนาหน้าไหน ให้ย้าย route ของหน้านั้นออกจาก loop ไปชี้ controller จริง (คงชื่อ route เดิม — สิทธิ์ที่ติ๊กไว้ไม่หาย)** โดยเพิ่มเข้า `$built`
+- `config/menu.php` → **`WarehouseGroup`** ต่อจาก `ComplaintGroup` (3 ระดับ) — key เมนู `Wh<Slug>` (เช่น `WhReceivePo`) · slug ในเมนูต้องตรงกับ `PAGES`:
+  - ภาพรวมคลังสินค้า (`dashboard`)
+  - รับเข้าคลัง: รับเข้าจากใบสั่งซื้อ (PO) `receive-po` · รับสินค้าสำเร็จรูปจากการผลิต `receive-fg` · รับเข้าอื่น ๆ `receive-other`
+  - จอง / เบิก / จ่าย: จองสินค้า `reserve` · เบิกเข้าผลิต `issue` · คืนเข้าคลัง `return` · จ่ายสินค้าออก `dispatch`
+  - ย้าย / ตรวจนับ / ปรับปรุง: ย้ายคลัง / ย้ายจุดเก็บ `transfer` · ตรวจนับสต๊อก `count` · ปรับปรุงยอดสต๊อก `adjust` · ปิดงวดสต๊อก `period-close`
+  - สอบถามสต๊อก: ยอดคงเหลือ `stock-balance` · ความเคลื่อนไหวสินค้า (Stock Card) `stock-card` · ติดตาม Lot `lot-trace`
+  - รายงานคลังสินค้า (`report`)
+  - ตั้งค่าคลังสินค้า: คลังสินค้า `setting-warehouse` · โซน / จุดเก็บ `setting-location` · หน่วยนับ `setting-unit` · ประเภทการเคลื่อนไหว `setting-movement`
+- พนักงาน (guard `emp`) ต้องติ๊กเมนูให้ role ก่อนถึงจะเห็น (admin / ITAdmin เห็นทุกเมนู) · ทดสอบ render ทั้ง 20 หน้าผ่าน kernel แล้ว (admin) · ยังไม่ได้เปิดดูในเบราว์เซอร์ · ยังไม่มีตาราง DB
+
+### ตั้งค่าคลังสินค้า (4 หน้า master) — 21/12/2569
+
+- โครงกลาง **`App\Http\Controllers\Warehouse\WarehouseMasterController`** (abstract — index / datatable / edit / store / delete / toggle-status แบบ QcStatus) + 4 ตัวสืบทอด: `WhWarehouseController` (`setting-warehouse`) · `WhLocationController` (`setting-location`) · `WhUnitController` (`setting-unit`) · `WhMovementTypeController` (`setting-movement`) · view ร่วม `warehouse/setting/index.blade.php` (คอลัมน์/ตัวกรองมาจาก `columns()` / `filters()`) + ฟอร์ม `form-*.blade.php` + ส่วนท้ายร่วม `_form-common` · `routes/warehouse.php` ลงทะเบียนจาก `$built` แล้ว loop หน้าเปล่าข้ามให้ · `PAGES` ยังเก็บ title/icon/desc ของหน้า (ไม่ลบ slug ที่ทำแล้ว)
+- ตาราง (InnoDB) migration **`2026_12_21_100000_create_warehouse_setting_tables`** (idempotent):
+  - `tb_wh_warehouse` — `code` unique (เก็บตัวใหญ่) · `name` · `wh_type` (`WhWarehouse::TYPES` RM/FG/PK/OT) · `remark` · ลบไม่ได้ถ้ายังมีจุดเก็บ
+  - `tb_wh_location` — `warehouse_id` (FK) · `zone` · `code` (unique ต่อคลัง) · `name` · `remark` · โซนมี datalist จากค่าที่มีอยู่
+  - `tb_wh_unit` — `code` unique · `name` · `decimals` · ตั้งต้น KG (3 ตำแหน่ง) / BAG · เศษถุงบันทึกเป็น กก. · น้ำหนักต่อถุงจะกำหนดแยกตามสินค้า (ยังไม่ทำ)
+  - `tb_wh_movement_type` — `code` unique (A-Z0-9_-) · `name` · `direction` IN/OUT/MOVE (`WhMovementType::DIRECTIONS`) · `need_approval` · ตั้งต้น 11 ประเภทของระบบ RCV_PO / RCV_FG / RCV_OPEN / RCV_CUST / RCV_OTHER / ISSUE_PROD / RETURN_PROD / DISPATCH / TRANSFER / ADJ_IN / ADJ_OUT (ADJ ต้องอนุมัติ)
+  - ทุกตาราง `sort` · `is_active` Y/N · `created_by`/`updated_by` · timestamps · เพิ่มใหม่ไม่ใส่ลำดับ = ต่อท้าย
+- **`is_system = Y`** (หน่วย KG/BAG + ประเภทตั้งต้น — โค้ดสต๊อกจะอ้างด้วย code): ห้ามลบ · ห้ามปิดใช้งาน · server คงรหัส (และทิศทางของประเภท) เดิมแม้ส่งค่าอื่นมา
+- ทดสอบ store / ด่าน 422 / ลบ / สลับสถานะ / datatable ผ่าน controller ด้วย SQLite ในหน่วยความจำ (`php -d extension=pdo_sqlite`) แล้ว · **migration รันแล้ว** บน `203.146.170.155` / `zwek_worldpigment` 21/12/2569 (ตามที่ผู้ใช้อนุญาต — InnoDB ทั้ง 4 ตาราง · หน่วย 2 · ประเภท 11) · ทดสอบกับ DB จริงผ่าน controller แล้ว (ทุกหน้า index/datatable/edit + เพิ่ม/กันซ้ำ/ลบ — ลบข้อมูลทดสอบแล้ว) · server อื่นต้องรัน migration นี้เอง · ยังไม่ได้กดในเบราว์เซอร์ · ⚠ ลบหน่วย/ประเภท/จุดเก็บยังไม่ตรวจว่ามีรายการสต๊อกอ้างอยู่ (ยังไม่มีตารางรายการ) — ต้องเพิ่มใน `deleteError()` ตอนทำรายการสต๊อก
 
 ## ระบบกำหนดราคา (เมนู "กำหนดราคา", `/saleinfo`) — ย้ายมาเขียนลง `uprice` — 29/08/2569
 
