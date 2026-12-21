@@ -14,6 +14,22 @@
             background-color: #f8d7da !important;
             color: #842029 !important;
         }
+        /* แถบเตือนขาด Semi / วัตถุดิบ ใต้แถวรายการ (21/12/2569 — แบบเดียวกับหน้า Order Plan) */
+        #dataTable > tbody > tr.pl-shortage-row > td {
+            background-color: #fff8db !important;
+            box-shadow: none !important;
+            border-top: 0;
+            padding-top: .35rem;
+            padding-bottom: .45rem;
+            font-size: .85rem;
+            color: #6b4e00;
+            text-align: left;
+        }
+        /* ลายสลับสีนับเฉพาะแถวรายการ (แถบเตือนที่แทรกไม่นับ) — drawCallback ติด class pl-odd ให้แถวคี่ */
+        #dataTable.table-striped > tbody > tr:nth-of-type(odd) > * { --bs-table-bg-type: transparent; }
+        #dataTable.table-striped > tbody > tr.pl-odd > * { --bs-table-bg-type: var(--bs-table-striped-bg); }
+        #dataTable tr.pl-shortage-row .pl-sh-item { font-weight: 600; color: #384551; }
+        #dataTable tr.pl-shortage-row .pl-sh-tag { font-weight: 600; }
     </style>
     <div class="container-xxl flex-grow-1 container-p-y">
         <div class="row mb-4">
@@ -67,7 +83,7 @@
                         <div class="pt-3">
                         {{-- แถวที่ 1: ค้นหาข้อความ + แผนก + สถานะ --}}
                         <div class="row g-3 align-items-end">
-                            <div class="col-md-3">
+                            <div class="col-md-2">
                                 <label class="form-label mb-1 small text-muted">ค้นหา</label>
                                 <input id="searchInput" data-fl-label="ค้นหา" type="text" class="form-control"
                                 placeholder="ค้นหาเลขที่ใบสั่งซื้อ, รหัสลูกค้า, Item No., เลขที่ใบเบิก (Red Bill), ชื่อพนักงานผู้รับผิดชอบ">
@@ -91,7 +107,7 @@
                                     @endforeach
                                 </select>
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-2">
                                 <label class="form-label mb-1 small text-muted">สถานะ</label>
                                 {{-- สถานะจะโหลดตามแผนกที่เลือก (อ้างอิงความสัมพันธ์แผนก↔สถานะในฐานข้อมูล) --}}
                                 <select id="searchStatus" class="form-select" data-fl-label="สถานะ" disabled>
@@ -120,6 +136,14 @@
                                         </optgroup>
                                     @endif
                                     <option value="__none">ยังไม่ระบุกะ</option>
+                                </select>
+                            </div>
+                            {{-- เฉพาะรายการที่ขาด Semi / วัตถุดิบ — เกณฑ์เดียวกับแถบเหลืองใต้แถว (21/12/2569) --}}
+                            <div class="col-md-2">
+                                <label class="form-label mb-1 small text-muted">ขาด Semi / วัตถุดิบ</label>
+                                <select id="searchShortage" class="form-select" data-fl-label="ขาด Semi/วัตถุดิบ">
+                                    <option value="">ทั้งหมด</option>
+                                    <option value="Y">เฉพาะที่ขาด</option>
                                 </select>
                             </div>
                         </div>
@@ -405,6 +429,7 @@
                     d.company = $('#searchCompany').val();
                     d.planning_status = $('#searchStatus').val();
                     d.work_shift = $('#searchWorkShift').val();
+                    d.shortage = $('#searchShortage').val();
                     // ส่งค่าเสมอ ('all' | 'Y' | 'N') — ถ้าหา element ไม่เจอให้ใช้ค่าเริ่มต้น 'N'
                     d.end_job = $('#searchEndJob').val() || 'N';
                     d.date_field = $('#searchDateField').val();
@@ -452,11 +477,41 @@
             rowCallback: function(row, data, index) {
 
             },
+            // แถบเตือนขาด Semi / วัตถุดิบ ใต้แถว (21/12/2569) — แทรก <tr> เองหลังวาดเสร็จ
+            // (ตาราง responsive:false จึงไม่ชนกับ child row) · DataTables ล้าง tbody ทุกครั้งที่วาดใหม่
+            drawCallback: function () {
+                var api = this.api();
+                var colspan = api.columns(':visible').count();
+                var n = 0;
+                api.rows({ page: 'current' }).every(function () {
+                    $(this.node()).toggleClass('pl-odd', (n++ % 2) === 0);
+                    var lines = (this.data() || {}).shortage || [];
+                    if (!lines.length) return;
+                    $(this.node()).after(plShortageRow(lines, colspan));
+                });
+            },
             initComplete: function(settings, json) {
                 console.log('DataTable loaded');
             }
         });
     });
+
+    function plEsc(s) {
+        return $('<div>').text(s == null ? '' : String(s)).html();
+    }
+
+    // "⚠ เลขที่ใบเบิก — ขาดวัตถุดิบ: … · ขาด Semi: …" (1 บรรทัดต่อ 1 รายการ)
+    function plShortageRow(lines, colspan) {
+        var html = lines.map(function (l) {
+            var parts = [];
+            if (l.material) parts.push('<span class="pl-sh-tag">ขาดวัตถุดิบ:</span> ' + plEsc(l.material));
+            if (l.semi) parts.push('<span class="pl-sh-tag">Semi:</span> ' + plEsc(l.semi));
+            return '<div><i class="ti ti-alert-triangle text-warning me-1"></i>'
+                + (l.label ? '<span class="pl-sh-item">' + plEsc(l.label) + '</span> — ' : '')
+                + parts.join(' · ') + '</div>';
+        }).join('');
+        return '<tr class="pl-shortage-row"><td colspan="' + colspan + '">' + html + '</td></tr>';
+    }
 
     $(document).on('keyup', '#searchInput', function(e){
         e.preventDefault();
@@ -475,6 +530,7 @@
                 $('#searchCompany').val('');
                 $('#searchStatus').prop('disabled', true).html('<option value="">ทุกสถานะ</option>');
                 $('#searchWorkShift').val('');
+                $('#searchShortage').val('');
                 $('#searchDateField').val('inplan');
                 // clear(false) = ไม่ยิง change → กัน redraw ซ้ำ
                 [fpDateStart, fpDateEnd, fpPacking, fpPackingTimeStart, fpPackingTimeEnd].forEach(function (fp) {
@@ -495,6 +551,7 @@
             company:            $('#searchCompany').val() || '',
             planning_status:    $('#searchStatus').val() || '',
             work_shift:         $('#searchWorkShift').val() || '',
+            shortage:           $('#searchShortage').val() || '',
             end_job:            $('#searchEndJob').val() || 'N',
             date_field:         $('#searchDateField').val() || '',
             date_start:         $('#searchDateStart').val() || '',
@@ -564,7 +621,7 @@
         oTable.draw();
     });
 
-    $(document).on('change', '#searchStatus, #searchWorkShift', function(e){
+    $(document).on('change', '#searchStatus, #searchWorkShift, #searchShortage', function(e){
         e.preventDefault();
         oTable.draw();
     });

@@ -235,7 +235,7 @@ class OrderPlanController extends Controller
      * เงื่อนไข "รายการนี้ยังขาด Semi" — ชุดเดียวกับรายงานการขาดวัตถุดิบ (ReportController::buildMaterialShortageReport)
      * คำขอ semi (type=semi) ที่ยังรออนุมัติ/อนุมัติแล้ว และออเดอร์ของแผน semi ยังไม่ปิด (end_order != 'Y' รวม NULL)
      */
-    private function semiShortageQuery()
+    public static function semiShortageQuery()
     {
         return DB::table('tb_semi_pigment as s')
             ->leftJoin('tb_planning_header as ph', 'ph.id', '=', 's.planning_header_id')
@@ -288,28 +288,10 @@ class OrderPlanController extends Controller
             ->get(['s.planning_id', 's.itemno', 's.semi_code', 's.primary_color', 's.status'])
             ->groupBy('planning_id');
 
-        // สถานะคำขอต่อท้าย Semi (10/12/2569 ตามที่ผู้ใช้สั่ง) — ใช้ "อนุมัติแล้ว" ไม่ใช่ป้าย "อนุมัติ" ของ SemiPigment::$statusLabels
-        $statusText = [
-            SemiPigment::STATUS_REQUEST  => 'รออนุมัติ',
-            SemiPigment::STATUS_APPROVED => 'อนุมัติแล้ว',
-        ];
-
         foreach ($rows as $i => $row) {
             $lines = [];
             foreach ($row['shortage'] ?? [] as $item) {
-                // 1 คำขอ = "itemno, semi_code, primary_color (สถานะ)" · หลายคำขอคั่นด้วย " / " · คำขอที่ข้อความซ้ำกันแสดงครั้งเดียว
-                $semi = collect($semiByPlanning->get($item['id'], []))
-                    ->map(function ($s) use ($statusText) {
-                        $code = collect([$s->itemno, $s->semi_code, $s->primary_color])
-                            ->map(fn ($v) => trim((string) $v))
-                            ->filter()
-                            ->unique()
-                            ->implode(', ');
-
-                        return trim(($code !== '' ? $code : 'Semi') . ' (' . ($statusText[$s->status] ?? $s->status) . ')');
-                    })
-                    ->unique()
-                    ->implode(' / ');
+                $semi = self::semiShortageText($semiByPlanning->get($item['id'], []));
 
                 if ($item['remark'] !== '' || $semi !== '') {
                     $lines[] = ['label' => $item['label'], 'material' => $item['remark'], 'semi' => $semi];
@@ -321,6 +303,32 @@ class OrderPlanController extends Controller
         $payload['data'] = $rows;
 
         return $response->setData($payload);
+    }
+
+    /**
+     * ข้อความ "ขาด Semi" ของ 1 รายการ — 1 คำขอ = "itemno, semi_code, primary_color (สถานะ)" · หลายคำขอคั่นด้วย " / "
+     * คำขอที่ข้อความซ้ำกันแสดงครั้งเดียว · สถานะ (10/12/2569 ตามที่ผู้ใช้สั่ง) ใช้ "อนุมัติแล้ว" ไม่ใช่ป้าย "อนุมัติ"
+     * ของ SemiPigment::$statusLabels
+     */
+    public static function semiShortageText($requests): string
+    {
+        $statusText = [
+            SemiPigment::STATUS_REQUEST  => 'รออนุมัติ',
+            SemiPigment::STATUS_APPROVED => 'อนุมัติแล้ว',
+        ];
+
+        return collect($requests)
+            ->map(function ($s) use ($statusText) {
+                $code = collect([$s->itemno, $s->semi_code, $s->primary_color])
+                    ->map(fn ($v) => trim((string) $v))
+                    ->filter()
+                    ->unique()
+                    ->implode(', ');
+
+                return trim(($code !== '' ? $code : 'Semi') . ' (' . ($statusText[$s->status] ?? $s->status) . ')');
+            })
+            ->unique()
+            ->implode(' / ');
     }
 
     // ── subquery ที่ใช้ทั้งใน select / filter / order ──
