@@ -240,7 +240,7 @@
                                                     <input type="text" name="CodeNo" class="form-control border-primary-subtle">
                                                 </div>
                                                 <div class="col-md-6">
-                                                    <label class="form-label small mb-1">Lot ที่ลูกค้าอนุมัติ <span class="text-muted fw-normal">(เช่น 690112-1-2/01)</span></label>
+                                                    <label class="form-label small mb-1">เลขที่ใบรายงานผลการเทียบสีที่อนุมัติ</label>
                                                     <input type="text" name="ApprovedLot" class="form-control border-primary-subtle">
                                                 </div>
                                             </div>
