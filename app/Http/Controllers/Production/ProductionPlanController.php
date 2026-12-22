@@ -1643,6 +1643,7 @@ class ProductionPlanController extends Controller
      * - ปิดจบงานได้เลย ไม่ต้องตรวจ End Job (ตามที่ผู้ใช้กำหนด) ต่างจาก end_order ปกติที่มี gate ของมันเอง
      * - end_close และ end_order เคลื่อนไหวพร้อมกัน (lockstep): ติ๊ก Y → end_order = Y, ปลด N → end_order = N
      * - เมื่อ end_close = Y ต้องมีหมายเหตุ (end_close_remark)
+     * - ปิดออเดอร์แล้วโดยไม่ได้ตัดจบ → บันทึกไม่ได้ (22/12/2569)
      */
     public function saveEndClose(Request $request)
     {
@@ -1668,6 +1669,15 @@ class ProductionPlanController extends Controller
         }
 
         $header = PlanningHeader::find($request->planning_header_id);
+
+        // (22/12/2569 ตามที่ผู้ใช้สั่ง) ปิดออเดอร์แล้วโดยไม่ได้ตัดจบ → ตัดจบไม่ได้ (รวมการส่ง N ที่จะไปปลด end_order)
+        // ใบที่ตัดจบแล้วยังยกเลิกการตัดจบ/แก้หมายเหตุได้
+        if ($header->end_order === 'Y' && $header->end_close !== 'Y') {
+            return response()->json([
+                'status'  => 422,
+                'message' => 'ออเดอร์นี้ปิดออเดอร์แล้ว ไม่สามารถตัดจบ Order ได้',
+            ]);
+        }
 
         // ปิดจบงาน (end_close) บังคับให้ปิดออเดอร์ (end_order) ตามเสมอ / ปลดก็ปลดพร้อมกัน
         // end_close_date: ติ๊ก Y → บันทึกวันเวลาที่ปิด (คงเวลาปิดเดิมไว้ถ้ามีอยู่แล้ว) / ปลด N → ล้างค่า

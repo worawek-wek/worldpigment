@@ -114,33 +114,47 @@
                     </div>
 
                     {{-- ปิดจบงาน (end_close): ติ๊กแล้วบังคับปิดออเดอร์ (end_order) ตามด้วยเสมอ + ต้องกรอกหมายเหตุ --}}
-                    @php $end_closed = ($planning_header->end_close ?? 'N') === 'Y'; @endphp
+                    {{-- (22/12/2569 ตามที่ผู้ใช้สั่ง) ปิดออเดอร์แล้วโดยไม่ได้ตัดจบ → ล็อกส่วนนี้ทั้งหมด
+                         ใบที่ตัดจบแล้ว (end_close = Y) ไม่ล็อก เพื่อให้ยกเลิกการตัดจบ/แก้หมายเหตุได้ --}}
+                    @php
+                        $end_closed = ($planning_header->end_close ?? 'N') === 'Y';
+                        $end_close_locked = !$end_closed && ($planning_header->end_order ?? 'N') === 'Y';
+                    @endphp
                     <div class="col-md-12 mt-3 p-3 rounded" style="background-color: #fff3d9; border: 1px dashed #d98c04;">
                         <div class="form-check">
                             <input type="checkbox" class="form-check-input" id="planning_end_close"
                                    data-planning_header_id="{{ $planning_header->id }}"
                                    value="Y"
-                                   {{ $end_closed ? 'checked' : '' }}>
+                                   {{ $end_closed ? 'checked' : '' }}
+                                   {{ $end_close_locked ? 'disabled' : '' }}>
                             <label class="form-check-label fw-semibold" for="planning_end_close">ตัดจบ Order (End Close)</label>
                             @if($planning_header->end_close_date)
                                 <span class="small fw-normal text-muted">({{ \Carbon\Carbon::parse($planning_header->end_close_date)->format('d/m/Y H:i') }})</span>
                             @endif
                         </div>
-                        <div class="form-text text-muted mb-2">
-                            <i class="ti ti-info-circle me-1"></i>เมื่อตัดจบ Order ระบบจะปิดออเดอร์ (End Order) ให้อัตโนมัติ และต้องระบุหมายเหตุ
-                        </div>
+                        @if($end_close_locked)
+                            <div class="form-text text-danger mb-2">
+                                <i class="ti ti-lock me-1"></i>ออเดอร์นี้ปิดออเดอร์แล้ว จึงตัดจบไม่ได้
+                            </div>
+                        @else
+                            <div class="form-text text-muted mb-2">
+                                <i class="ti ti-info-circle me-1"></i>เมื่อตัดจบ Order ระบบจะปิดออเดอร์ (End Order) ให้อัตโนมัติ และต้องระบุหมายเหตุ
+                            </div>
+                        @endif
                         <div class="mb-2">
                             <label class="form-label small text-muted mb-1" for="planning_end_close_remark">
                                 หมายเหตุการตัดจบ Order
                                 <span class="text-danger" id="end_close_remark_required" style="{{ $end_closed ? '' : 'display:none;' }}">*</span>
                             </label>
-                            {{-- พิมพ์ได้เสมอ (ไม่ disable) — บังคับกรอกเฉพาะเมื่อติ๊กปิดจบงาน ตรวจทั้งฝั่ง client และ server --}}
+                            {{-- พิมพ์ได้เสมอ ยกเว้นออเดอร์ที่ปิดแล้ว (22/12/2569) — บังคับกรอกเฉพาะเมื่อติ๊กปิดจบงาน ตรวจทั้งฝั่ง client และ server --}}
                             <textarea class="form-control" id="planning_end_close_remark" rows="2"
-                                      placeholder="ระบุหมายเหตุ...">{{ $planning_header->end_close_remark }}</textarea>
+                                      {{ $end_close_locked ? 'disabled' : '' }}
+                                      placeholder="{{ $end_close_locked ? '' : 'ระบุหมายเหตุ...' }}">{{ $planning_header->end_close_remark }}</textarea>
                         </div>
                         <div class="text-end">
                             <button type="button" class="btn btn-sm btn-warning" id="btn_save_end_close"
-                                    data-planning_header_id="{{ $planning_header->id }}">
+                                    data-planning_header_id="{{ $planning_header->id }}"
+                                    {{ $end_close_locked ? 'disabled' : '' }}>
                                 <i class="ti ti-device-floppy me-1"></i>บันทึกการปิดจบงาน
                             </button>
                         </div>
