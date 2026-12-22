@@ -1,10 +1,12 @@
 {{-- ส่วนท้ายฟอร์มที่ใช้ร่วมกัน: ลำดับ + สถานะ + ปุ่ม — $item / $system มาจาก WarehouseMasterController::edit() --}}
 <div class="row gx-3 gy-2">
+    @if ($hasSort)
     <div class="col-6">
         <label class="form-label" for="wh_sort">ลำดับ</label>
         <input type="number" class="form-control" id="wh_sort" name="sort" value="{{ $item?->sort }}" min="0">
         <small class="text-muted">เลขน้อยแสดงก่อน{{ $item ? '' : ' · ว่าง = ต่อท้าย' }}</small>
     </div>
+    @endif
     <div class="col-6">
         <label class="form-label d-block">สถานะการใช้งาน</label>
         <div class="form-check form-switch mt-2">

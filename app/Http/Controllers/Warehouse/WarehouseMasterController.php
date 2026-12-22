@@ -21,6 +21,9 @@ use Yajra\DataTables\Facades\DataTables;
  */
 abstract class WarehouseMasterController extends Controller
 {
+    /** ตารางมีคอลัมน์ sort (ช่อง "ลำดับ" ในฟอร์ม) ไหม */
+    protected bool $hasSort = true;
+
     /** slug ใน WarehouseController::PAGES (= ส่วนกลางของชื่อ route) */
     abstract protected function slug(): string;
 
@@ -83,6 +86,12 @@ abstract class WarehouseMasterController extends Controller
         return null;
     }
 
+    /** ตัวแปรเพิ่มให้หน้ารายการ — toolbarView = ปุ่มเพิ่มข้างปุ่ม "เพิ่มข้อมูล" · extraView = modal / script ของหน้านั้น */
+    protected function indexData(): array
+    {
+        return [];
+    }
+
     protected function isSystem(?Model $item): bool
     {
         return $item && ($item->is_system ?? 'N') === 'Y';
@@ -92,12 +101,12 @@ abstract class WarehouseMasterController extends Controller
 
     public function index()
     {
-        return view('warehouse.setting.index', [
+        return view('warehouse.setting.index', array_merge([
             'slug'    => $this->slug(),
             'page'    => WarehouseController::PAGES[$this->slug()],
             'columns' => $this->columns(),
             'filters' => $this->filters(),
-        ]);
+        ], $this->indexData()));
     }
 
     public function datatable()
@@ -158,8 +167,9 @@ abstract class WarehouseMasterController extends Controller
         return response()->json([
             'status' => 200,
             'data'   => view($this->formView(), array_merge([
-                'item'   => $item,
-                'system' => $this->isSystem($item),
+                'item'    => $item,
+                'system'  => $this->isSystem($item),
+                'hasSort' => $this->hasSort,
             ], $this->formData($item)))->render(),
         ]);
     }
@@ -191,9 +201,11 @@ abstract class WarehouseMasterController extends Controller
 
         $data = $this->payload($request, $item);
         // เพิ่มใหม่แล้วไม่ใส่ลำดับ = ต่อท้าย
-        $data['sort'] = (!$item && ($request->sort === null || $request->sort === ''))
-            ? ((int) $cls::max('sort')) + 1
-            : (int) $request->sort;
+        if ($this->hasSort) {
+            $data['sort'] = (!$item && ($request->sort === null || $request->sort === ''))
+                ? ((int) $cls::max('sort')) + 1
+                : (int) $request->sort;
+        }
         // แถวของระบบปิดใช้งานไม่ได้
         $data['is_active'] = ($request->has('is_active') || $this->isSystem($item)) ? 'Y' : 'N';
 

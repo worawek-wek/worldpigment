@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Warehouse;
 
+use App\Models\WhItem;
 use App\Models\WhUnit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -46,6 +47,13 @@ class WhUnitController extends WarehouseMasterController
     protected function formView(): string
     {
         return 'warehouse.setting.form-unit';
+    }
+
+    protected function deleteError(Model $item): ?string
+    {
+        return WhItem::where('unit_id', $item->id)->exists()
+            ? 'มีสินค้าในทะเบียนใช้หน่วยนี้อยู่ ลบไม่ได้ — ปิดใช้งานแทน'
+            : null;
     }
 
     protected function rules(Request $request, ?Model $item): array

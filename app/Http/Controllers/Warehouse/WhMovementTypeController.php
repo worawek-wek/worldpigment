@@ -6,6 +6,7 @@ use App\Models\WhMovementType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
@@ -66,6 +67,13 @@ class WhMovementTypeController extends WarehouseMasterController
         return ['direction_label', 'approval_label'];
     }
 
+    protected function deleteError(Model $item): ?string
+    {
+        return DB::table('tb_wh_doc')->where('movement_code', $item->code)->exists()
+            ? 'มีเอกสารใช้ประเภทนี้แล้ว ลบไม่ได้ — ปิดใช้งานแทน'
+            : null;
+    }
+
     protected function formView(): string
     {
         return 'warehouse.setting.form-movement';
@@ -79,11 +87,17 @@ class WhMovementTypeController extends WarehouseMasterController
     protected function rules(Request $request, ?Model $item): array
     {
         $system = $this->isSystem($item);
+        // เอกสารอ้างประเภทด้วยรหัส — มีเอกสารแล้วเปลี่ยนรหัส/ทิศทางไม่ได้
+        $locked = fn (string $col) => function ($attr, $value, $fail) use ($item, $col) {
+            if ($item && strtoupper((string) $value) !== $item->$col && $this->deleteError($item)) {
+                $fail('มีเอกสารใช้ประเภทนี้แล้ว เปลี่ยนรหัสหรือทิศทางไม่ได้');
+            }
+        };
 
         return [[
-            'code'      => $system ? 'nullable' : ['required', 'string', 'max:20', 'regex:/^[A-Za-z0-9_\-]+$/', Rule::unique('tb_wh_movement_type', 'code')->ignore($item?->id)],
+            'code'      => $system ? 'nullable' : ['required', 'string', 'max:20', 'regex:/^[A-Za-z0-9_\-]+$/', Rule::unique('tb_wh_movement_type', 'code')->ignore($item?->id), $locked('code')],
             'name'      => 'required|string|max:100',
-            'direction' => $system ? 'nullable' : ['required', Rule::in(array_keys(WhMovementType::DIRECTIONS))],
+            'direction' => $system ? 'nullable' : ['required', Rule::in(array_keys(WhMovementType::DIRECTIONS)), $locked('direction')],
             'remark'    => 'nullable|string|max:255',
         ], [
             'code.required'      => 'กรุณากรอกรหัส',

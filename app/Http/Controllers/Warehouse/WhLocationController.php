@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Warehouse;
 
 use App\Models\WhLocation;
 use App\Models\WhWarehouse;
+use App\Services\WhAdjust;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /** ตั้งค่าคลังสินค้า → โซน / จุดเก็บ (tb_wh_location) — 21/12/2569 · รหัสจุดเก็บห้ามซ้ำในคลังเดียวกัน */
@@ -93,10 +95,24 @@ class WhLocationController extends WarehouseMasterController
         return ['warehouses' => $warehouses, 'zones' => $zones];
     }
 
+    protected function deleteError(Model $item): ?string
+    {
+        return $this->hasMovement($item) ? 'จุดเก็บนี้มีรายการสต๊อกแล้ว ลบไม่ได้ — ปิดใช้งานแทน' : null;
+    }
+
+    private function hasMovement(?Model $item): bool
+    {
+        return $item && (DB::table('tb_wh_movement')->where('warehouse_id', $item->warehouse_id)->where('location_id', $item->id)->exists() || WhAdjust::refers('location_id', $item->id));
+    }
+
     protected function rules(Request $request, ?Model $item): array
     {
         return [[
-            'warehouse_id' => ['required', 'integer', Rule::exists('tb_wh_warehouse', 'id')],
+            'warehouse_id' => ['required', 'integer', Rule::exists('tb_wh_warehouse', 'id'), function ($attr, $value, $fail) use ($item) {
+                if ($item && (int) $value !== (int) $item->warehouse_id && $this->hasMovement($item)) {
+                    $fail('จุดเก็บนี้มีรายการสต๊อกแล้ว ย้ายไปอยู่คลังอื่นไม่ได้');
+                }
+            }],
             'zone'         => 'nullable|string|max:50',
             'code'         => [
                 'required', 'string', 'max:30',

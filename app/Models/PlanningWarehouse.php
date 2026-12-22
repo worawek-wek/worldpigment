@@ -25,6 +25,11 @@ class PlanningWarehouse extends Model
         // $grades = เกรด (warehouse_grade, 18/12/2569) คู่ขนาน · null = ไม่แตะคอลัมน์นี้ (ฟอร์มรุ่นเก่าที่เปิดค้าง)
         $grades = static::gradesIfSupported($grades);
 
+        // แถวที่คลังรับเข้าสต๊อกแล้ว ห้ามแก้/ลบ (22/12/2569) — ต้องยกเลิกเอกสารรับเข้าก่อน
+        // ล็อกแถวก่อนอ่านสถานะ กันคลังกดรับพร้อมกับที่ฟอร์มนี้กำลังบันทึก
+        static::where('planning_id', $planning_id)->orderBy('id')->lockForUpdate()->get(['id']);
+        $received = static::receivedIds($planning_id);
+
         $nextSort = ((int) static::where('planning_id', $planning_id)->max('sort')) + 1;
 
         $count = max(count($ids), count($datetimes), count($weights), count($remarks));
@@ -34,6 +39,9 @@ class PlanningWarehouse extends Model
             $id       = (int) ($ids[$i] ?? 0);
             $datetime = trim((string) ($datetimes[$i] ?? ''));
             $remark   = trim((string) ($remarks[$i] ?? ''));
+            if (in_array($id, $received, true)) {
+                continue;
+            }
 
             // ช่องน้ำหนักมาจาก js-number-format (มีคอมมาหลักพัน) → ตัดคอมมาแล้วแปลงเป็นตัวเลข
             $weight_raw = str_replace(',', '', trim((string) ($weights[$i] ?? '')));
@@ -64,8 +72,25 @@ class PlanningWarehouse extends Model
         }
 
         static::where('planning_id', $planning_id)
-            ->whereIn('id', array_diff($loaded_ids, $keep))
+            ->whereIn('id', array_diff($loaded_ids, $keep, $received))
             ->delete();
+    }
+
+    /**
+     * id ของแถวที่คลังรับเข้าสต๊อกแล้ว (tb_wh_fg_receipt, 22/12/2569)
+     * server ที่ยังไม่ได้สร้างตารางระบบคลัง = ไม่มีแถวไหนถูกล็อก
+     */
+    public static function receivedIds($planning_id): array
+    {
+        static $hasTable = null;
+        $hasTable ??= \Illuminate\Support\Facades\Schema::hasTable('tb_wh_fg_receipt');
+        if (!$hasTable || !$planning_id) {
+            return [];
+        }
+
+        return static::where('planning_id', $planning_id)
+            ->join('tb_wh_fg_receipt as k', 'k.planning_warehouse_id', '=', 'tb_planning_warehouse.id')
+            ->where('k.status', 'received')->pluck('tb_planning_warehouse.id')->map(fn ($v) => (int) $v)->all();
     }
 
     /**

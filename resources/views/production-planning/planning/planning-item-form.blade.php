@@ -615,17 +615,18 @@
                     <div class="col-md-1"></div>
                 </div>
                 <div id="warehouse_rows">
-                    {{-- แถวจาก partial warehouse-row (18/12/2569 — เพิ่มช่องเกรด) --}}
+                    {{-- แถวจาก partial warehouse-row (18/12/2569 — เพิ่มช่องเกรด) · แถวที่คลังรับเข้าสต๊อกแล้ว = อ่านอย่างเดียว (22/12/2569) --}}
+                    @php $wh_received_ids = \App\Models\PlanningWarehouse::receivedIds($planning_item?->id); @endphp
                     @if($packing_locked)
                         {{-- ล็อก: แสดงอ่านอย่างเดียว (ไม่มี name → ไม่ถูกส่ง, ไม่มีปุ่มลบ) --}}
                         @forelse($warehouse_rows as $row)
-                            @include('production-planning.planning.partials.warehouse-row', ['row' => $row, 'locked' => true])
+                            @include('production-planning.planning.partials.warehouse-row', ['row' => $row, 'locked' => true, 'received' => in_array((int) $row->id, $wh_received_ids, true)])
                         @empty
                             <div class="text-muted small py-1">— ไม่มีข้อมูลการเข้าคลัง —</div>
                         @endforelse
                     @else
                         @forelse($warehouse_rows as $row)
-                            @include('production-planning.planning.partials.warehouse-row', ['row' => $row])
+                            @include('production-planning.planning.partials.warehouse-row', ['row' => $row, 'received' => in_array((int) $row->id, $wh_received_ids, true)])
                         @empty
                             @include('production-planning.planning.partials.warehouse-row', ['row' => null])
                         @endforelse

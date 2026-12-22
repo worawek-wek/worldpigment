@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Warehouse;
 
 use App\Models\WhLocation;
+use App\Models\WhItem;
 use App\Models\WhWarehouse;
+use App\Services\WhAdjust;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /** ตั้งค่าคลังสินค้า → คลังสินค้า (tb_wh_warehouse) — 21/12/2569 */
@@ -101,6 +104,14 @@ class WhWarehouseController extends WarehouseMasterController
 
     protected function deleteError(Model $item): ?string
     {
+        if (WhItem::where('warehouse_id', $item->id)->exists()) {
+            return 'คลังนี้เป็นคลังเริ่มต้นของสินค้าในทะเบียนอยู่ ลบไม่ได้ — ปิดใช้งานแทน';
+        }
+
+        if (DB::table('tb_wh_movement')->where('warehouse_id', $item->id)->exists() || WhAdjust::refers('warehouse_id', $item->id)) {
+            return 'คลังนี้มีรายการสต๊อกแล้ว ลบไม่ได้ — ปิดใช้งานแทน';
+        }
+
         $n = WhLocation::where('warehouse_id', $item->id)->count();
 
         return $n ? "คลังนี้มีจุดเก็บอยู่ {$n} จุด — ลบจุดเก็บก่อน หรือปิดใช้งานคลังแทน" : null;

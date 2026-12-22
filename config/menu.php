@@ -257,6 +257,13 @@ return [
                         'route_name' => 'warehouse.adjust.index',
                         'permission' => 'warehouse read',
                     ],
+                    'WhAdjustApprove' => [ // สิทธิ์อนุมัติปรับปรุงยอด = ติ๊กเมนูนี้ให้ role — 22/12/2569
+                        'title' => 'อนุมัติปรับปรุงยอด',
+                        'icon' => '',
+                        'menu_parent' => 'WhMoveGroup',
+                        'route_name' => 'warehouse.adjust-approve.index',
+                        'permission' => 'warehouse read',
+                    ],
                     'WhPeriodClose' => [
                         'title' => 'ปิดงวดสต๊อก',
                         'icon' => '',
@@ -308,6 +315,13 @@ return [
                 'menu_parent' => 'WarehouseGroup',
                 'permission' => 'warehouse read',
                 'sub_menu' => [
+                    'WhSettingItem' => [ // ทะเบียนสินค้า / วัตถุดิบ tb_wh_item — 22/12/2569
+                        'title' => 'ทะเบียนสินค้า / วัตถุดิบ',
+                        'icon' => '',
+                        'menu_parent' => 'WhSettingGroup',
+                        'route_name' => 'warehouse.setting-item.index',
+                        'permission' => 'warehouse read',
+                    ],
                     'WhSettingWarehouse' => [
                         'title' => 'คลังสินค้า',
                         'icon' => '',

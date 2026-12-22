@@ -1,6 +1,6 @@
 @extends('./layout/main')
 
-{{-- ระบบคลังสินค้า → ตั้งค่าคลังสินค้า — หน้ารายการที่ใช้ร่วมกัน 4 เมนู (21/12/2569)
+{{-- ระบบคลังสินค้า → ตั้งค่าคลังสินค้า — หน้ารายการที่ใช้ร่วมกันทุกเมนูในกลุ่มนี้ (21/12/2569)
      ข้อมูลจาก WarehouseMasterController::index(): $slug / $page (WarehouseController::PAGES) / $columns / $filters
      route = warehouse.<slug>.{datatable,edit,store,delete,toggle-status} · ฟอร์มแต่ละหน้าอยู่ที่ form-*.blade.php --}}
 @section('content')
@@ -43,6 +43,9 @@
                                 </select>
                             </div>
                             <div class="col-md-auto ms-auto text-end">
+                                @isset($toolbarView)
+                                    @include($toolbarView)
+                                @endisset
                                 <button type="button" class="btn btn-primary" id="btn_add">
                                     <i class="ti ti-plus me-1"></i> เพิ่มข้อมูล
                                 </button>
@@ -215,4 +218,8 @@
     .modalHeadDecor .modal-title { color: white; background-color: #54BAB9; position: relative; }
     .modalHeadDecor .modal-title::after { position: absolute; top: 0; content: ''; }
 </style>
+
+@isset($extraView)
+    @include($extraView)
+@endisset
 @endsection
