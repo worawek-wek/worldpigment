@@ -19,8 +19,8 @@ CREATE TABLE `uprice` (
   `st_code` varchar(17) DEFAULT NULL,
   `DATE` datetime DEFAULT NULL,
   `PRICE` double DEFAULT NULL,
-  `REM1` varchar(100) DEFAULT NULL,
-  `REM2` varchar(100) DEFAULT NULL,
+  `REM1` varchar(255) DEFAULT NULL,
+  `REM2` varchar(255) DEFAULT NULL,
   `NoAcp` tinyint(1) DEFAULT NULL,
   `ITEMNO` varchar(17) DEFAULT NULL,
   `Author` varchar(50) DEFAULT NULL,
@@ -28,7 +28,7 @@ CREATE TABLE `uprice` (
   `PackRem` varchar(85) DEFAULT NULL,
   `Black` int(11) DEFAULT NULL,
   `Label` varchar(85) DEFAULT NULL,
-  `STDrev` varchar(50) DEFAULT NULL,
+  `STDrev` varchar(255) DEFAULT NULL,
   `inBill` varchar(85) DEFAULT NULL,
   PRIMARY KEY (`id`)
 ) ENGINE=MyISAM DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci;

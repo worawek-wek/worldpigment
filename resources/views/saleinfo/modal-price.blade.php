@@ -171,7 +171,7 @@
 
                                     {{-- หมายเหตุ 2 ช่อง = REM1 / REM2 ของ `uprice` (07/09/2569)
                                          REM2 เคยปิดไว้ (คิดว่าเลิกใช้เพราะมีตารางประวัติแทน) — ผู้ใช้สั่งให้เปิดคืน
-                                         ทั้งคู่ varchar(100) และเป็นคู่เดียวกับที่ฟอร์มอนุมัติใบสั่งซื้อโชว์เป็น REM1 / REM2 --}}
+                                         ทั้งคู่ varchar(255) (ขยายจาก 100 — 22/12/2569) และเป็นคู่เดียวกับที่ฟอร์มอนุมัติใบสั่งซื้อโชว์เป็น REM1 / REM2 --}}
                                     {{-- 06/10/2569: ตัวอย่างในวงเล็บยาวเกินความกว้าง label → ย้ายลงไปเป็น form-text ใต้ช่อง --}}
                                     <div class="col-12 of-row">
                                         <label class="form-label">
@@ -180,20 +180,20 @@
                                         </label>
                                         {{-- 19/10/2569: รวม label เหลืออันเดียว — 2 ช่องกรอก (REM1 / REM2) อยู่ใน .of-ctl เดียวกัน --}}
                                         <div class="of-ctl">
-                                            <input type="text" name="REM1" maxlength="100" class="form-control">
-                                            <input type="text" name="REM2" maxlength="100" class="form-control mt-2">
+                                            <input type="text" name="REM1" maxlength="255" class="form-control">
+                                            <input type="text" name="REM2" maxlength="255" class="form-control mt-2">
                                             {{-- 19/10/2569: ตัวอย่าง 2 ช่องรวมเป็นบรรทัดเดียวต่อกันใต้ช่องที่ 2 --}}
                                             <div class="form-text"><span class="text-muted fw-normal">(เช่น เฉพาะเบอร์คิดราคาพิเศษ เช็คราคาก่อนเปิด ORDER) (เช่น เดิม 46.72.- ปรับลด 08/12/25 @44.62.-)</span></div>
                                         </div>
                                     </div>
-                                    {{-- STD Revise = uprice.STDrev varchar(50) (19/10/2569) --}}
+                                    {{-- STD Revise = uprice.STDrev varchar(255) (19/10/2569 · ขยายจาก 50 — 22/12/2569) --}}
                                     <div class="col-12 of-row">
                                         <label class="form-label">
                                             <i class="ti ti-file-check me-1"></i>
                                             STD Revise
                                         </label>
                                         <div class="of-ctl">
-                                            <input type="text" name="STDrev" maxlength="50" class="form-control">
+                                            <input type="text" name="STDrev" maxlength="255" class="form-control">
                                             <div class="form-text"><span class="text-muted fw-normal">(เช่น 16/10/26 MB RED L-691015/92 HDPE R1760=2 PHR)</span></div>
                                         </div>
                                     </div>
