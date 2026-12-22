@@ -16,8 +16,12 @@
     </style>
 </head>
 <body>
-    <div class="title">รายงานการผลิตและสูญเสีย</div>
-    <div class="summary">{{ $summary }} · สูญเสีย % = (น้ำหนักผลิต − นน.บรรจุได้) ÷ น้ำหนักผลิต × 100</div>
+    {{-- หัวรายงานพิมพ์ซ้ำทุกหน้า (22/12/2569) · ข้อความไทยใน htmlpageheader ต้องตั้ง garuda ตรง ๆ · หัวตาราง (thead) ซ้ำเอง --}}
+    <htmlpageheader name="pl_head"><div lang="th">
+        <div class="title" style="font-family: garuda;">รายงานการผลิตและสูญเสีย</div>
+        <div class="summary" style="font-family: garuda;">{{ $summary }} · สูญเสีย % = (น้ำหนักผลิต − นน.บรรจุได้) ÷ น้ำหนักผลิต × 100</div>
+    </div></htmlpageheader>
+    <sethtmlpageheader name="pl_head" value="on" show-this-page="1" />
 
     @php
         $n2  = fn ($v) => $v !== null ? number_format((float) $v, 2) : '-';

@@ -1198,8 +1198,9 @@ class ReportController extends Controller
 
         $mpdf = new \Mpdf\Mpdf([
             'mode' => 'utf-8', 'format' => 'A4-L',
-            'margin_left' => 8, 'margin_right' => 8, 'margin_top' => 8, 'margin_bottom' => 8,
+            'margin_left' => 8, 'margin_right' => 8, 'margin_top' => 22, 'margin_bottom' => 8, 'margin_header' => 6,
         ]);
+        $mpdf->setAutoTopMargin = 'stretch';  // หัวรายงาน (htmlpageheader) ซ้ำทุกหน้า — ยาวขึ้นแล้วไม่ทับตาราง
         $mpdf->autoScriptToLang = true;
         $mpdf->autoLangToFont   = true;
         $mpdf->SetFont('sarabun');
