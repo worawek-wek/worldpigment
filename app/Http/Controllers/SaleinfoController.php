@@ -179,8 +179,9 @@ class SaleinfoController extends Controller
     /**
      * GET — Test Price (JSON) : ข้อมูลของใบเทส 1 ใบ + ราคาที่คำนวณได้ (25/08/2569)
      *
-     * คีย์ค้น = **Test No. หรือ Lot Test** (กรอกช่องไหนก็ได้ ทั้งคู่ไม่ซ้ำกันในทางปฏิบัติ)
-     * ส่วน Customer เป็นตัวกรองเสริม — ช่องที่ผู้ใช้ไม่ได้กรอก จอจะเติมให้เองจากใบที่ค้นเจอ
+     * คีย์ค้น = Customer / Test No. / Lot Test (กรอกช่องไหนก็ได้ กรอกหลายช่อง = ต้องตรงทุกช่อง)
+     * ค้นด้วย Customer อย่างเดียวได้ (24/12/2569) — เรียงวันที่เทสล่าสุดก่อน แล้วเดินดูทีละใบด้วย `pos` (เริ่มที่ 1)
+     * ช่องที่ผู้ใช้ไม่ได้กรอก จอจะเติมให้เองจากใบที่ค้นเจอ
      *
      * จอนี้อ่านอย่างเดียว ไม่มีการบันทึก — ประกอบจาก 3 ตาราง:
      *   `access_testmai` (สำเนา TestMai ของไฟล์ Access)  = ตัวใบเทส (ลูกค้า / Lot / Sample / Resin / ต้นทุนสูตร)
@@ -203,15 +204,15 @@ class SaleinfoController extends Controller
             ? null
             : DB::table('customer')->select('code', 'name')->where('code', $custno)->first();
 
-        if ($testno === '' && $lottest === '') {
+        if ($custno === '' && $testno === '' && $lottest === '') {
             return response()->json([
                 'found'    => false,
                 'customer' => $customer,
-                'reason'   => 'ระบุ Test No. หรือ Lot Test เพื่อค้นข้อมูลใบเทส',
+                'reason'   => 'ระบุ Customer, Test No. หรือ Lot Test เพื่อค้นข้อมูลใบเทส',
             ]);
         }
 
-        // Test No. กับ Lot Test เป็น "คีย์ค้น" เท่าเทียมกัน — กรอกช่องไหนก็ได้ (Customer เป็นตัวกรองเสริม)
+        // Customer / Test No. / Lot Test เป็น "คีย์ค้น" เท่าเทียมกัน — กรอกช่องไหนก็ได้
         // ค้นแบบตรงตัว (TRIM) เท่านั้น — ไม่พบ = แจ้งเตือน ไม่ค้นแบบใกล้เคียง (07/12/2569 ตามที่ผู้ใช้สั่ง · เดิมยอม LIKE)
         $build = function (bool $loose) use ($testno, $lottest, $custno) {
             $q = DB::table('access_testmai');
@@ -247,6 +248,12 @@ class SaleinfoController extends Controller
             $msgs = [];
             if ($testnoMissing) $msgs[] = 'ไม่พบ Test No. "' . $testno . '" — กรุณาพิมพ์ให้ครบและตรงตัว';
             if ($lotMissing)    $msgs[] = 'ไม่พบ Lot Test "' . $lottest . '" — กรุณาพิมพ์ให้ครบและตรงตัว';
+            // ค้นด้วยลูกค้าอย่างเดียว (24/12/2569)
+            if ($testno === '' && $lottest === '') {
+                $msgs[] = $customer
+                    ? 'ไม่พบใบเทสของลูกค้า "' . $custno . '"'
+                    : 'ไม่พบรหัสลูกค้า "' . $custno . '"';
+            }
 
             return response()->json([
                 'found'             => false,
@@ -260,10 +267,10 @@ class SaleinfoController extends Controller
             ]);
         }
 
-        // Lot เดียวมีได้หลายใบเทส → เอาใบล่าสุด แล้วส่งรายการที่เหลือไปให้จอบอกผู้ใช้ด้วย
-        $rows    = (clone $query)->orderByDesc('Tdate')->orderByDesc('id')->limit(20)->get();
+        // เข้าเงื่อนไขได้หลายใบ → เรียงวันที่เทสล่าสุดก่อน แล้วส่งใบลำดับที่ `pos` (แถบเดินระเบียนบนจอ — 24/12/2569)
         $matches = (clone $query)->count();
-        $row     = $rows->first();
+        $pos     = min(max((int) $request->query('pos', 1), 1), max($matches, 1));
+        $row     = (clone $query)->orderByDesc('Tdate')->orderByDesc('id')->offset($pos - 1)->first();
 
         if (!$row) {
             return response()->json([
@@ -306,8 +313,7 @@ class SaleinfoController extends Controller
         return response()->json([
             'found'    => true,
             'matches'  => $matches,
-            // Test No. ทุกใบที่เข้าเงื่อนไข (ใบแรก = ใบที่กำลังแสดง) ให้จอเลือกดูใบอื่นต่อได้
-            'testnos'  => $rows->map(fn ($r) => trim((string) $r->TestNo))->values(),
+            'pos'      => $pos,     // ใบที่กำลังแสดง เริ่มที่ 1 (1 = วันที่เทสล่าสุด)
             'loose'    => $loose,   // true = ไม่เจอ Lot แบบตรงตัว เลยค้นแบบใกล้เคียงให้
             'customer' => $customer ?: ['code' => $row->CCode, 'name' => $row->CName],
             'setcode'  => $setcode,

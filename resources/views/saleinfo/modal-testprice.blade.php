@@ -89,6 +89,27 @@
                     </div>
                 </div>
 
+                {{-- ─── ตัวเดินระเบียน (24/12/2569) — ใบเทสทุกใบที่เข้าเงื่อนไข เรียงวันที่เทสล่าสุดก่อน ─── --}}
+                {{-- ผังเดียวกับแถบ "ระเบียน" ของฟอร์มอนุมัติใบสั่งซื้อ · JS: tpGo() / tpStep() / tpRenderNav() --}}
+                <div class="tp-nav mb-3" id="tp_nav">
+                    <span class="fw-semibold me-2">ระเบียน:</span>
+                    <button type="button" class="btn btn-sm btn-label-secondary" id="tp_nav_first" onclick="tpGo(1)" title="ล่าสุด" disabled>
+                        <i class="ti ti-chevrons-left"></i>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-label-secondary" id="tp_nav_prev" onclick="tpStep(-1)" title="ก่อนหน้า" disabled>
+                        <i class="ti ti-chevron-left"></i>
+                    </button>
+                    <input type="number" id="tp_pos" class="form-control form-control-sm text-center" style="width:80px;"
+                        min="1" onchange="tpGo(this.value)" aria-label="ลำดับใบเทส" disabled>
+                    <button type="button" class="btn btn-sm btn-label-secondary" id="tp_nav_next" onclick="tpStep(1)" title="ถัดไป" disabled>
+                        <i class="ti ti-chevron-right"></i>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-label-secondary" id="tp_nav_last" onclick="tpGo(tpTotal)" title="เก่าสุด" disabled>
+                        <i class="ti ti-chevrons-right"></i>
+                    </button>
+                    <span class="ms-2">จาก <span id="tp_total" class="fw-bold">0</span></span>
+                </div>
+
                 {{-- ─── กลุ่ม: ผลที่ค้นได้ (อ่านอย่างเดียว) ─── --}}
                 <div class="card shadow-sm mb-3" style="border: 1px solid #e3e5ea;">
                     <div class="card-header py-2 px-3 d-flex align-items-center justify-content-between"

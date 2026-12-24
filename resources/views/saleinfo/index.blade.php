@@ -264,6 +264,17 @@
     background-color: #fff8e1 !important;
     border-color: #ffd08a !important;
 }
+/* แถบเดินระเบียนในจอ Test Price — หน้าตาเดียวกับ .oa-nav ของหน้า Order (24/12/2569) */
+.tp-nav {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .5rem .75rem;
+    background: #e6e6de;
+    border: 1px solid #cfcfc4;
+    border-radius: .375rem;
+    font-size: .85rem;
+}
 .saleinfo-price-note.saleinfo-price-note-warn {
     color: #b02a37;
     background-color: #fdecea;
@@ -1431,8 +1442,9 @@
     //  กรอกได้แค่ Customer / Test No. / Lot Test → ที่เหลือขึ้นเอง
     //
     //  GET saleinfo/test-price → SaleinfoController::testPrice
-    //    ใบเทส         = access_testmai — คีย์ค้นคือ Test No. หรือ Lot Test (กรอกช่องไหนก็ได้)
-    //                    ช่องที่ไม่ได้กรอก ระบบเติมให้จากใบที่ค้นเจอ · Customer เป็นตัวกรองเสริม
+    //    ใบเทส         = access_testmai — คีย์ค้นคือ Customer / Test No. / Lot Test (กรอกช่องไหนก็ได้)
+    //                    ช่องที่ไม่ได้กรอก ระบบเติมให้จากใบที่ค้นเจอ
+    //                    เจอหลายใบ = เรียงวันที่เทสล่าสุดก่อน เดินดูด้วยแถบ "ระเบียน" (24/12/2569)
     //    ตั้งเบอร์เป็น = access_compo.PdCode ของ TestNo นั้น
     //    ราคา 1/2/3 + DB = คิดจากต้นทุนสูตร (TNet) ด้วย ProductPriceService ตัวเดียวกับทั้งระบบ
     //
@@ -1442,6 +1454,29 @@
     const TP_TEXT  = ['#tp_sample', '#tp_resin_cust', '#tp_resin_match', '#tp_quotation'];
     const TP_PRICE = ['#tp_price_1', '#tp_price_2', '#tp_price_3', '#tp_db_3_4', '#tp_db_1_2'];
     let tpTimer = null, tpXhr = null;
+    let tpPos = 0, tpTotal = 0;   // ใบที่กำลังดู (เริ่มที่ 1) / จำนวนใบที่เข้าเงื่อนไข
+
+    // ── แถบเดินระเบียน ──
+    function tpRenderNav(pos, total) {
+        tpPos = pos;
+        tpTotal = total;
+        $('#tp_pos').val(total ? pos : '').attr('max', total || null).prop('disabled', total < 2);
+        $('#tp_total').text(commaFmt(total, 0));
+        $('#tp_nav_first, #tp_nav_prev').prop('disabled', pos <= 1);
+        $('#tp_nav_next, #tp_nav_last').prop('disabled', pos >= total);
+    }
+
+    function tpGo(pos) {
+        if (!tpTotal) return;
+        pos = Math.min(Math.max(parseInt(pos, 10) || 1, 1), tpTotal);
+        tpRenderNav(pos, tpTotal);   // ขยับเลขทันที กดถัดไปรัว ๆ จะได้ไม่ค้างที่ใบเดิม
+        clearTimeout(tpTimer);
+        lookupTestPrice(pos);
+    }
+
+    function tpStep(delta) {
+        tpGo(tpPos + delta);
+    }
 
     // ช่องที่ "ระบบเติมให้เอง" จากใบที่ค้นเจอ (Test No. / Lot Test — ค้นด้วยช่องไหนก็เติมอีกช่องให้)
     // — ต้องแยกจากที่ผู้ใช้พิมพ์เอง ไม่งั้นค่าที่เติมไว้จะกลายเป็นเงื่อนไขค้นรอบถัดไป
@@ -1482,6 +1517,7 @@
         $('#tp_price_note').text('').removeClass('saleinfo-price-note-warn');
         $('#tp_lottest_msg, #tp_testno_msg').text('').addClass('d-none');
         $('#tp_lottest, #tp_testno').removeClass('is-invalid');
+        tpRenderNav(0, 0);
     }
 
     // แสดงผลจาก endpoint — ไม่เจอใบเทสก็บอกเหตุผล ไม่โชว์ 0 ให้เข้าใจผิด
@@ -1516,6 +1552,13 @@
 
         const t = res.test || {};
 
+        tpRenderNav(res.pos || 1, res.matches || 1);
+
+        // ค่าที่ระบบเติมจากใบก่อนหน้า (เดินระเบียน) ต้องล้างก่อน ไม่งั้นเลขใบเก่าค้าง
+        tpClearAuto('customer');
+        tpClearAuto('testno');
+        tpClearAuto('lottest');
+
         // ค้นด้วยช่องไหน ก็เติมอีกช่องให้จากใบที่เจอ (ผู้ใช้ยังพิมพ์ทับได้)
         if ($('#tp_testno').val().trim() === '')  tpSetAuto('testno', t.testno);
         if ($('#tp_lottest').val().trim() === '') tpSetAuto('lottest', t.lotno);
@@ -1526,17 +1569,11 @@
         $('#tp_setcode').text(res.setcode || '—');
         $('#tp_quotation').val(res.quote || '');
 
-        // หัวการ์ด: ใบที่หยิบมาแสดง + เตือนเมื่อ Lot เดียวมีหลายใบ
+        // หัวการ์ด: ใบที่หยิบมาแสดง (จำนวนใบดูที่แถบระเบียน)
         const meta = [];
         if (t.testno) meta.push('Test No. ' + t.testno);
         if (t.testdate) meta.push('วันที่ ' + t.testdate);
         if (res.loose) meta.push('ไม่พบ Lot ตรงตัว — ค้นแบบใกล้เคียง');
-        if (res.matches > 1) {
-            // บอกเลขใบอื่นไปด้วย จะได้พิมพ์ Test No. เจาะจงใบที่ต้องการได้
-            const others = (res.testnos || []).slice(1, 5).join(', ');
-            meta.push('พบ ' + res.matches + ' ใบ — แสดงใบล่าสุด'
-                + (others ? ' (ใบอื่น: ' + others + (res.matches > 5 ? ', …' : '') + ')' : ''));
-        }
         $('#tp_meta').text(meta.join('  ·  '));
 
         const calc = res.calc || {};
@@ -1564,7 +1601,8 @@
         if (calc.reason) $note.text(calc.reason).addClass('saleinfo-price-note-warn');
     }
 
-    function lookupTestPrice() {
+    // pos = ลำดับใบที่ต้องการดู (ไม่ส่ง = ค้นใหม่ เริ่มที่ใบล่าสุด)
+    function lookupTestPrice(pos) {
         const hasKey = TP_KEYS.some(function (sel) { return $(sel).val().trim() !== ''; });
         if (!hasKey) {
             if (tpXhr) { tpXhr.abort(); tpXhr = null; }
@@ -1577,7 +1615,8 @@
             customer: tpAuto.customer ? '' : $('#tp_customer').val().trim(),
             // ค่าที่ระบบเติมเอง ไม่นับเป็นเงื่อนไข — ไม่งั้นแก้อีกช่องแล้วจะค้างอยู่ใบเดิม
             testno:   tpAuto.testno  ? '' : $('#tp_testno').val().trim(),
-            lottest:  tpAuto.lottest ? '' : $('#tp_lottest').val().trim()
+            lottest:  tpAuto.lottest ? '' : $('#tp_lottest').val().trim(),
+            pos:      pos || 1
         })
             .done(showTestPrice)
             .fail(function (xhr) {
@@ -1595,7 +1634,7 @@
 
     function tpQueueLookup() {
         clearTimeout(tpTimer);
-        tpTimer = setTimeout(lookupTestPrice, 400);
+        tpTimer = setTimeout(function () { lookupTestPrice(); }, 400);
     }
 
     // ฟอร์มนี้ไม่มี submit — กด Enter = ค้นเลย ไม่ใช่รีโหลดหน้า
