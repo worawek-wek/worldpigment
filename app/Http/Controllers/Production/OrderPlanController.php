@@ -174,7 +174,7 @@ class OrderPlanController extends Controller
                 return $items->isEmpty() ? '-' : $items->implode(', ');
             })
             ->addColumn('inplan', fn ($row) => $row->plannings_max_inplan ? \Carbon\Carbon::parse($row->plannings_max_inplan)->format('d/m/Y') : '-')
-            // สถานะ = รวมสถานะของทุกรายการ (plan + sub plan ทุกชั้น) คั่นด้วย ","
+            // สถานะ = รวมสถานะของทุกรายการ (plan + sub plan ทุกชั้น ยกเว้น Semi ที่เสร็จแล้ว) คั่นด้วย ","
             ->addColumn('status_list', function ($row) {
                 $statuses = [];
                 $this->collectStatuses($row->plannings, $statuses);
@@ -233,17 +233,27 @@ class OrderPlanController extends Controller
 
     /**
      * เงื่อนไข "รายการนี้ยังขาด Semi" — ชุดเดียวกับรายงานการขาดวัตถุดิบ (ReportController::buildMaterialShortageReport)
-     * คำขอ semi (type=semi) ที่ยังรออนุมัติ/อนุมัติแล้ว และออเดอร์ของแผน semi ยังไม่ปิด (end_order != 'Y' รวม NULL)
+     * คำขอ semi (type=semi) ที่ยังรออนุมัติ/อนุมัติแล้ว และแผน semi ยังไม่จบงาน/ปิดออเดอร์
      */
     public static function semiShortageQuery()
     {
-        return DB::table('tb_semi_pigment as s')
-            ->leftJoin('tb_planning_header as ph', 'ph.id', '=', 's.planning_header_id')
+        return self::applySemiShortage(DB::table('tb_semi_pigment as s'));
+    }
+
+    /**
+     * เติมเงื่อนไข "ยังขาด Semi" ให้ query ที่ from tb_semi_pigment as s (ใช้ร่วมกับตัวกรองหน้าวางแผนการผลิต)
+     * แผน semi ที่ผลิตเสร็จแล้ว = จบงาน (end_job) หรือปิดออเดอร์ (end_order) ของ "แผน semi เอง" ผ่าน result_planning_id
+     * — ห้ามใช้ s.planning_header_id เพราะเป็น header ของ Order หลัก (24/12/2569) · ยังไม่สร้างแผน = ยังขาด
+     */
+    public static function applySemiShortage($query)
+    {
+        return $query
+            ->leftJoin('tb_planning as rp', 'rp.id', '=', 's.result_planning_id')
+            ->leftJoin('tb_planning_header as rph', 'rph.id', '=', 'rp.planning_header_id')
             ->where('s.type', 'semi')
             ->whereIn('s.status', [SemiPigment::STATUS_REQUEST, SemiPigment::STATUS_APPROVED])
-            ->where(function ($q) {
-                $q->where('ph.end_order', '!=', 'Y')->orWhereNull('ph.end_order');
-            });
+            ->whereRaw("IFNULL(rp.end_job, 'N') <> 'Y'")
+            ->whereRaw("IFNULL(rph.end_order, 'N') <> 'Y'");
     }
 
     /**
@@ -539,13 +549,19 @@ SQL;
 
     /**
      * รวบรวมสถานะ (planning_status) ของรายการ plan และ sub plan ทุกชั้นแบบ recursive
+     * รายการของแผน Semi ที่จบงาน (end_job) หรือปิดออเดอร์ (end_order) แล้ว = ไม่แสดง (24/12/2569 ตามที่ผู้ใช้สั่ง)
      */
-    private function collectStatuses($plannings, array &$statuses): void
+    private function collectStatuses($plannings, array &$statuses, ?PlanningHeader $subHeader = null): void
     {
+        $isSemi     = $subHeader && strtoupper((string) $subHeader->plan_type) === 'SEMI';
+        $semiClosed = $isSemi && $subHeader->end_order === 'Y';
+
         foreach ($plannings as $p) {
-            $statuses[] = $p->planning_status;
+            if (!$semiClosed && !($isSemi && $p->end_job === 'Y')) {
+                $statuses[] = $p->planning_status;
+            }
             foreach ($p->subHeadersRecursive as $header) {
-                $this->collectStatuses($header->planningsRecursive, $statuses);
+                $this->collectStatuses($header->planningsRecursive, $statuses, $header);
             }
         }
     }

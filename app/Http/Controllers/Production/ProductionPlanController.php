@@ -323,13 +323,8 @@ class ProductionPlanController extends Controller
                         ->orWhereExists(function ($sub) {
                             $sub->select(DB::raw(1))
                                 ->from('tb_semi_pigment as s')
-                                ->leftJoin('tb_planning_header as ph', 'ph.id', '=', 's.planning_header_id')
-                                ->whereColumn('s.planning_id', 'tb_planning.id')
-                                ->where('s.type', 'semi')
-                                ->whereIn('s.status', [SemiPigment::STATUS_REQUEST, SemiPigment::STATUS_APPROVED])
-                                ->where(function ($w) {
-                                    $w->where('ph.end_order', '!=', 'Y')->orWhereNull('ph.end_order');
-                                });
+                                ->whereColumn('s.planning_id', 'tb_planning.id');
+                            OrderPlanController::applySemiShortage($sub);
                         });
                 });
             })

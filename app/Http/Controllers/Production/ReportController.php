@@ -7,7 +7,6 @@ use Illuminate\Http\Request;
 use App\Models\Department;
 use App\Models\Machine;
 use App\Models\Planning;
-use App\Models\SemiPigment;
 
 /**
  * รายงานการผลิต — เพิ่ม 2026-07-31
@@ -800,22 +799,12 @@ class ReportController extends Controller
 
         $semiByPlanning = collect();
         if ($planningIds->isNotEmpty()) {
-            $semiByPlanning = SemiPigment::query()
-                // header ของ semi — ใช้เช็คว่าปิดออเดอร์หรือยัง
-                ->leftJoin('tb_planning_header as ph', 'ph.id', '=', 'tb_semi_pigment.planning_header_id')
-                ->where('tb_semi_pigment.type', 'semi')
-                ->whereIn('tb_semi_pigment.status', [SemiPigment::STATUS_REQUEST, SemiPigment::STATUS_APPROVED])
-                ->whereIn('tb_semi_pigment.planning_id', $planningIds)
-                // ดึงเฉพาะ semi ที่ยังไม่ปิดออเดอร์: tb_planning_header.end_order != 'Y' (รวม NULL)
-                ->where(function ($q) {
-                    $q->where('ph.end_order', '!=', 'Y')->orWhereNull('ph.end_order');
-                })
-                ->get([
-                    'tb_semi_pigment.planning_id',
-                    'tb_semi_pigment.itemno',
-                    'tb_semi_pigment.semi_code',
-                    'tb_semi_pigment.primary_color',
-                ])
+            // เงื่อนไข "ยังขาด Semi" ใช้ชุดเดียวกับแถบเตือนหน้า Order Plan — แผน semi ที่จบงาน/ปิดออเดอร์แล้ว = ไม่ดึง
+            // (24/12/2569 — เดิมเช็ค header ของ Order หลัก จึงขึ้นขาด Semi ทั้งที่ผลิตเสร็จแล้ว)
+            $semiByPlanning = OrderPlanController::semiShortageQuery()
+                ->whereIn('s.planning_id', $planningIds)
+                ->orderBy('s.id')
+                ->get(['s.planning_id', 's.itemno', 's.semi_code', 's.primary_color'])
                 ->groupBy('planning_id');
         }
 
